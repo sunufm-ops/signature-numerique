@@ -7,4 +7,4 @@ export const DEFAULT_LANG = 'fr';
 
 // Compteur anonyme d'utilisation : code du site GoatCounter (https://www.goatcounter.com), par ex. 'signaturenumerique'
 // pour https://signaturenumerique.goatcounter.com. Vide = aucun comptage.
-export const STATS_GOATCOUNTER = '';
+export const STATS_GOATCOUNTER = 'numerica';
