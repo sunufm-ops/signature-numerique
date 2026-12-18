@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1f3a5f" />
+  <meta name="description" content="Signez vos documents PDF, exportez-les, partagez-les et gardez l'historique." />
+  <title>Signature Numérique</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="app.css" />
+  <script src="vendor/pdf-lib.min.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="icons/icon-192.png" alt="" width="28" height="28" />
+      <span>Signature Numérique</span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-view="sign" role="tab">Signer</button>
+      <button class="tab" data-view="signatures" role="tab">Mes signatures</button>
+      <button class="tab" data-view="history" role="tab">Historique</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ============ VUE SIGNER ============ -->
+    <section id="view-sign" class="view active">
+      <div id="drop-zone" class="drop-zone">
+        <div class="drop-inner">
+          <div class="drop-icon">📄</div>
+          <h2>Ouvrir un document PDF</h2>
+          <p>Glissez-déposez un fichier ici ou</p>
+          <label class="btn primary">
+            Choisir un PDF
+            <input id="pdf-input" type="file" accept="application/pdf,.pdf" hidden />
+          </label>
+        </div>
+      </div>
+
+      <div id="editor" class="editor hidden">
+        <aside class="toolbar">
+          <div class="doc-name" id="doc-name"></div>
+          <h3>Ajouter</h3>
+          <div id="sig-palette" class="sig-palette"></div>
+          <button class="btn ghost small" id="btn-new-sig">+ Nouvelle signature</button>
+          <div class="row-btns">
+            <button class="btn ghost small" id="btn-add-date">📅 Date</button>
+            <button class="btn ghost small" id="btn-add-text">🔤 Texte</button>
+          </div>
+          <p class="hint">Touchez une signature puis touchez la page à l'endroit voulu. Faites glisser pour déplacer, tirez le coin pour redimensionner.</p>
+          <h3>Terminer</h3>
+          <div class="finish">
+            <button class="btn primary" id="btn-export">⬇️ Exporter<span class="long">&nbsp;le PDF signé</span></button>
+            <button class="btn secondary" id="btn-share">📤 Partager</button>
+            <button class="btn ghost" id="btn-close">Fermer</button>
+          </div>
+        </aside>
+        <div class="pages-wrap">
+          <div id="place-banner" class="place-banner hidden">Touchez la page pour placer l'élément <button id="btn-cancel-place" class="link">Annuler</button></div>
+          <div id="pages" class="pages"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ VUE MES SIGNATURES ============ -->
+    <section id="view-signatures" class="view">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Mes signatures</h2>
+          <button class="btn primary" id="btn-new-sig-2">+ Nouvelle signature</button>
+        </div>
+        <p class="muted">Vos signatures sont enregistrées uniquement sur cet appareil.</p>
+        <div id="sig-list" class="sig-grid"></div>
+      </div>
+    </section>
+
+    <!-- ============ VUE HISTORIQUE ============ -->
+    <section id="view-history" class="view">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Historique des documents</h2>
+          <input id="history-search" type="search" placeholder="Rechercher…" />
+        </div>
+        <div id="history-list" class="history-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ MODALE CRÉATION SIGNATURE ============ -->
+  <dialog id="sig-dialog" class="dialog">
+    <form method="dialog" class="dialog-body" id="sig-form">
+      <h2>Nouvelle signature</h2>
+      <div class="seg" role="tablist">
+        <button type="button" class="seg-btn active" data-mode="draw">✍️ Dessiner</button>
+        <button type="button" class="seg-btn" data-mode="type">⌨️ Écrire</button>
+        <button type="button" class="seg-btn" data-mode="image">🖼️ Image</button>
+      </div>
+
+      <div class="mode mode-draw">
+        <canvas id="draw-pad" class="draw-pad"></canvas>
+        <div class="row-btns">
+          <div class="colors" id="ink-colors">
+            <button type="button" class="ink active" data-color="#111111" style="--c:#111111" aria-label="Noir"></button>
+            <button type="button" class="ink" data-color="#1a3fb0" style="--c:#1a3fb0" aria-label="Bleu"></button>
+            <button type="button" class="ink" data-color="#b01a1a" style="--c:#b01a1a" aria-label="Rouge"></button>
+          </div>
+          <button type="button" class="btn ghost small" id="btn-clear-pad">Effacer</button>
+        </div>
+      </div>
+
+      <div class="mode mode-type hidden">
+        <input id="type-input" type="text" placeholder="Votre nom" maxlength="40" />
+        <div class="font-choices" id="font-choices"></div>
+      </div>
+
+      <div class="mode mode-image hidden">
+        <label class="btn ghost">
+          Importer une image (PNG/JPG)
+          <input id="img-input" type="file" accept="image/png,image/jpeg" hidden />
+        </label>
+        <label class="check"><input type="checkbox" id="img-remove-bg" checked /> Rendre le fond blanc transparent</label>
+        <div class="img-preview-wrap"><img id="img-preview" alt="" /></div>
+      </div>
+
+      <input id="sig-name" type="text" placeholder="Nom de la signature (ex. : Signature complète, Paraphe)" maxlength="40" />
+
+      <div class="dialog-actions">
+        <button type="button" class="btn ghost" id="btn-sig-cancel">Annuler</button>
+        <button type="button" class="btn primary" id="btn-sig-save">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ============ MODALE DÉTAIL HISTORIQUE ============ -->
+  <dialog id="doc-dialog" class="dialog">
+    <div class="dialog-body" id="doc-dialog-body"></div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
