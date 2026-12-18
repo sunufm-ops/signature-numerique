@@ -4,7 +4,7 @@ export const APP_VERSION = '1.3.0';
 // Clé publique de vérification des licences (format SPKI, base64).
 // Elle se génère sur la page vendeur admin.html (bouton « Générer mes clés »).
 // La clé PRIVÉE correspondante reste dans le navigateur du vendeur et ne doit jamais être publiée.
-export const LICENCE_PUBLIC_KEY = '';
+export const LICENCE_PUBLIC_KEY = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAExUcfUnb634Oftr9Z0d/gcZRO4jjN8E5h9WPf6avj4wSYcNEB+3JMjP89Zc0jUMPllgDYRKHt1wNfqMIcrsQdrA==';
 
 // Numéro WhatsApp du vendeur au format international sans « + » (ex. '221770000000').
 // Laissé vide, l'écran des offres indique simplement de contacter le vendeur.
