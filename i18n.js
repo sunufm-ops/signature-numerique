@@ -1,4 +1,4 @@
-import { MARKET } from './config.js';
+import { DEFAULT_LANG } from './config.js';
 // Traductions de l'interface. Le texte français sert de clé : t('Fermer') → 'Close' en anglais.
 // Pour ajouter une langue : ajouter un dictionnaire dans DICTS et une entrée dans LANGS.
 
@@ -11,7 +11,7 @@ function detectLang() {
     const saved = localStorage.getItem('lang');
     if (saved && LANGS[saved]) return saved;
   } catch { /* stockage indisponible */ }
-  if (MARKET === 'senegal') return 'fr'; // version Sénégal : français par défaut (l'anglais reste au choix)
+  if (DEFAULT_LANG && LANGS[DEFAULT_LANG]) return DEFAULT_LANG;
   const prefs = navigator.languages?.length ? navigator.languages : [navigator.language || 'fr'];
   for (const l of prefs) {
     const base = String(l).toLowerCase().slice(0, 2);
@@ -32,7 +32,6 @@ export function locale() {
 const EN = {
   // --- Page principale (index.html) ---
   'Signature Numérique': 'Digital Signature',
-  'PRO': 'PRO',
   'Signer': 'Sign',
   'Mes signatures': 'My signatures',
   'Historique': 'History',
@@ -70,10 +69,6 @@ const EN = {
   'Astuce : glissez un document vers la gauche pour le supprimer.': 'Tip: swipe a document to the left to delete it.',
   "Tout reste sur cet appareil : aucun document ni aucune signature n'est envoyé sur Internet.":
     'Everything stays on this device: no document or signature is sent over the Internet.',
-  '⭐ Mon offre': '⭐ My plan',
-  'Voir les offres': 'See plans',
-  'Retirer la licence': 'Remove licence',
-  "Collez ici votre code d'activation (SN2-…)": 'Paste your activation code here (SN2-…)',
   '👤 Signataire': '👤 Signer',
   'Votre nom (affiché dans le journal de preuve)': 'Your name (shown in the proof log)',
   'Ex. : Awa Diop': 'E.g. Jane Smith',
@@ -123,9 +118,9 @@ const EN = {
   'Nom de la signature (ex. : Signature complète, Paraphe)': 'Signature name (e.g. Full signature, Initials)',
   'Enregistrer': 'Save',
   '🌐 Langue': '🌐 Language',
+  'Nom enregistré ✔': 'Name saved ✔',
   'Language': 'Language',
   'Langue de l’application et des PDF signés (journal de preuve).': 'Language of the app and of signed PDFs (proof log).',
-  'Nos offres': 'Our plans',
 
   // --- app.js ---
   'Partage direct non disponible sur cet appareil : le fichier a été téléchargé.': 'Direct sharing is not available on this device: the file was downloaded.',
@@ -166,7 +161,6 @@ const EN = {
   'Date et heure : {date} · {iso} (UTC)': 'Date and time: {date} · {iso} (UTC)',
   'Signataire déclaré : {name}': 'Declared signer: {name}',
   'non renseigné': 'not provided',
-  'Licence : {id}': 'Licence: {id}',
   'Appareil : {ua}': 'Device: {ua}',
   'Éléments apposés ({n})': 'Elements applied ({n})',
   'Aucun élément.': 'No element.',
@@ -175,7 +169,6 @@ const EN = {
   'Nature de la signature': 'Type of signature',
   "Signature électronique simple, apposée sur l'appareil du signataire. Le document n'a été transmis à aucun serveur. L'empreinte SHA-256 du fichier signé final est conservée dans l'historique de l'application du signataire ; toute modification ultérieure du fichier change cette empreinte. Le détail de ce journal est joint au PDF (journal-de-preuve.json).":
     "Simple electronic signature, applied on the signer's device. The document was not sent to any server. The SHA-256 fingerprint of the final signed file is kept in the signer's app history; any later change to the file changes this fingerprint. The details of this log are attached to the PDF (journal-de-preuve.json).",
-  'Signé avec Signature Numérique': 'Signed with Digital Signature',
   'Document signé le {date}': 'Document signed on {date}',
   "Aucune signature n'a été placée. Exporter quand même ?": 'No signature has been placed. Export anyway?',
   'PDF signé exporté ✔': 'Signed PDF exported ✔',
@@ -285,69 +278,6 @@ const EN = {
   'Information non disponible sur ce navigateur.': 'Information not available in this browser.',
   "Vous pourrez l'activer plus tard dans ⚙️ Paramètres.": 'You can enable it later in ⚙️ Settings.',
 
-  // --- offer.js / config.js ---
-  "Code invalide : vérifiez qu'il a été copié en entier.": 'Invalid code: check that it was copied in full.',
-  "Ce code n'est pas valide.": 'This code is not valid.',
-  'Ce code a expiré.': 'This code has expired.',
-  "L'activation des licences n'est pas encore configurée dans cette version.": 'Licence activation is not configured in this version yet.',
-  'Activation impossible.': 'Activation failed.',
-  'Offre {plan} activée ✔ {until}': '{plan} plan activated ✔ {until}',
-  "jusqu'au {date}": 'until {date}',
-  'à vie': 'for life',
-  'ENTREPRISE': 'BUSINESS',
-  'Offre {plan}': '{plan} plan',
-  "Valable jusqu'au {date}": 'Valid until {date}',
-  'Licence à vie': 'Lifetime licence',
-  'n° {id}': 'no. {id}',
-  "Votre licence a expiré le {date}. Renouvelez-la pour retrouver l'offre {plan}.": 'Your licence expired on {date}. Renew it to get the {plan} plan back.',
-  '{used} / {limit} documents signés ce mois-ci': '{used} / {limit} documents signed this month',
-  'Collez le code reçu du vendeur.': 'Paste the code you received from the vendor.',
-  "Retirer la licence de cet appareil ? Vous repasserez à l'offre gratuite.": 'Remove the licence from this device? You will go back to the free plan.',
-  'Licence retirée.': 'Licence removed.',
-  'Nom enregistré ✔': 'Name saved ✔',
-  "Vous avez utilisé vos {n} documents gratuits de ce mois-ci. Passez à l'offre Pro pour signer sans limite.":
-    "You have used your {n} free documents this month. Upgrade to Pro to sign without limits.",
-  "Bonjour, je souhaite l'offre {plan} ({period}) de Signature Numérique.": 'Hello, I would like the {plan} plan ({period}) of Digital Signature.',
-  'Bonjour, je souhaite l\'offre {plan} ({period}) de Signature Numérique. Région : {region}.':
-    'Hello, I would like the {plan} plan ({period}) of Digital Signature. Region: {region}.',
-  'mensuelle': 'monthly',
-  'annuelle': 'yearly',
-  'Mensuel': 'Monthly',
-  'Annuel': 'Yearly',
-  'Actuelle': 'Current',
-  'Gratuit': 'Free',
-  'Pro': 'Pro',
-  'Entreprise': 'Business',
-  '{price} / mois': '{price} / month',
-  'ou {price} / an (2 mois offerts)': 'or {price} / year (2 months free)',
-  "ou {price} / an · jusqu'à 5 utilisateurs": 'or {price} / year · up to 5 users',
-  '{n} documents signés par mois': '{n} signed documents per month',
-  'Mention « Signé avec Signature Numérique »': '“Signed with Digital Signature” notice',
-  'Code PIN et sauvegarde chiffrée': 'PIN code and encrypted backup',
-  'Documents illimités': 'Unlimited documents',
-  'Sans mention sur le PDF': 'No notice on the PDF',
-  'Journal de preuve joint au PDF': 'Proof log attached to the PDF',
-  'Tout ce qui est dans Pro': 'Everything in Pro',
-  "Jusqu'à 5 utilisateurs": 'Up to 5 users',
-  'Assistance prioritaire': 'Priority support',
-  'Logo et cachet (bientôt)': 'Logo and stamp (coming soon)',
-  'Région de facturation': 'Billing region',
-  'Afrique (zone FCFA)': 'Africa (CFA franc zone)',
-  'Afrique (autres pays)': 'Africa (other countries)',
-  'Europe': 'Europe',
-  'Amérique du Nord': 'North America',
-  'Reste du monde': 'Rest of the world',
-  'Paiement par Mobile Money (Wave, Orange Money, MTN…). Vous recevez ensuite un code d\'activation par WhatsApp.':
-    "Payment by Mobile Money (Wave, Orange Money, MTN…). You then receive an activation code via WhatsApp.",
-  "Paiement par Wave, Orange Money ou Free Money. Vous recevez ensuite un code d'activation par WhatsApp.":
-    'Payment by Wave, Orange Money or Free Money. You then receive an activation code via WhatsApp.',
-  "Paiement sécurisé en ligne. Vous recevez ensuite votre code d'activation par e-mail.":
-    'Secure online payment. You then receive your activation code by e-mail.',
-  "Écrivez-nous sur WhatsApp pour payer. Vous recevez ensuite un code d'activation.":
-    'Message us on WhatsApp to pay. You then receive an activation code.',
-  "Contactez votre revendeur pour payer et recevoir un code d'activation.": 'Contact your reseller to pay and receive an activation code.',
-  "Vos documents restent sur votre appareil, quelle que soit l'offre.": 'Your documents stay on your device, whatever the plan.',
-  "J'ai un code d'activation": 'I have an activation code',
 };
 
 const DICTS = { en: EN };

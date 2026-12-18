@@ -1,7 +1,5 @@
 import * as pdfjsLib from './vendor/pdf.min.mjs';
 import { db, docs, meta, uid } from './db.js';
-import { canSign, recordSign, currentPlan, getLicence } from './licence.js';
-import { initOffer, openPlans, refreshOffer } from './offer.js';
 import { APP_VERSION } from './config.js';
 import { initSecurity, requestPersist, refreshBackupBanner } from './security.js';
 import { t as tr, tMaybe, locale, applyI18n, LANGS, lang, setLang, isPlural } from './i18n.js';
@@ -828,7 +826,6 @@ async function addProofPage(pdf, doc, opts, font, bold) {
     signeLe: when.toISOString(),
     fuseauHoraire: tz,
     signataire: opts.signer || null,
-    licence: opts.licenceId || null,
     elements,
     historique: (doc.events || []).map((e) => ({ date: new Date(e.at).toISOString(), evenement: eventLabel(e) })),
     appareil: navigator.userAgent,
@@ -879,7 +876,6 @@ async function addProofPage(pdf, doc, opts, font, bold) {
   section(tr('Signature'));
   write(tr('Date et heure : {date} · {iso} (UTC)', { date: when.toLocaleString(locale()), iso: when.toISOString() }));
   write(tr('Signataire déclaré : {name}', { name: opts.signer || tr('non renseigné') }));
-  if (opts.licenceId) write(tr('Licence : {id}', { id: opts.licenceId }));
   write(tr('Appareil : {ua}', { ua: navigator.userAgent }), { size: 8.5, color: grey });
 
   section(tr('Éléments apposés ({n})', { n: elements.length }));
@@ -932,20 +928,7 @@ async function buildSignedPdf(doc, opts = {}) {
     }
   }
 
-  // Offre gratuite : mention discrète en bas des pages signées
-  if (opts.plan === 'gratuit') {
-    const label = pdfSafe(tr('Signé avec Signature Numérique'));
-    const size = 7;
-    const tw = font.widthOfTextAtSize(label, size);
-    for (const idx of signedPages) {
-      const page = pages[idx];
-      const { toPdf, rot, dw, dh } = pageFrame(page);
-      const a = toPdf(dw - tw - 12, dh - 10);
-      page.drawText(label, { x: a.x, y: a.y, size, font, color: rgb(0.55, 0.55, 0.55), rotate: degrees(rot) });
-    }
-  }
-
-  // Offres payantes : page « journal de preuve » + même contenu en pièce jointe JSON
+  // Journal de preuve (case à cocher) : page récapitulative + même contenu en pièce jointe JSON
   if (opts.proof) await addProofPage(pdf, doc, opts, font, bold);
 
   const now = new Date();
@@ -959,26 +942,17 @@ async function buildSignedPdf(doc, opts = {}) {
 
 async function finalizeCurrent() {
   if (!current) return null;
-  if (!(await canSign(current.id))) {
-    openPlans('quota');
-    return null;
-  }
   if (!current.items.length) {
     if (!confirm(tr("Aucune signature n'a été placée. Exporter quand même ?"))) return null;
   }
-  const plan = await currentPlan();
-  const lic = await getLicence();
   const profile = (await meta.get('profile')) || {};
   const signedAt = Date.now();
   const blob = await buildSignedPdf(current, {
-    plan,
-    proof: plan !== 'gratuit' && $('#proof-toggle').checked,
-    signer: profile.name || lic?.name || '',
-    licenceId: lic && !lic.expired ? lic.id : null,
+    proof: $('#proof-toggle').checked,
+    signer: profile.name || '',
     originalHash: await sha256(current.originalBlob),
     signedAt,
   });
-  await recordSign(current.id);
   current.signedBlob = blob;
   current.signedHash = await sha256(blob);
   current.signedAt = signedAt;
@@ -1244,12 +1218,25 @@ langSel.addEventListener('change', async () => {
   setLang(langSel.value);
 });
 
+// --- Nom du signataire (journal de preuve) ---------------------------------------
+async function initProfile() {
+  const profile = (await meta.get('profile')) || {};
+  $('#profile-name').value = profile.name || '';
+  // anciennes données des offres payantes (versions 1.x), désormais inutiles
+  await meta.del('licence');
+  await meta.del('usage');
+}
+$('#profile-name').addEventListener('change', async (e) => {
+  await meta.set('profile', { name: e.target.value.trim() });
+  toast(tr('Nom enregistré ✔'));
+});
+
 initSecurity({
   toast,
   // données accessibles (au démarrage, ou après déverrouillage par le code PIN)
   onUnlocked: () => {
     loadSignatures();
-    initOffer(toast);
+    initProfile();
     if ($('#view-history').classList.contains('active')) renderHistory();
   },
   // avant verrouillage : enregistrer le document ouvert et fermer les fenêtres
