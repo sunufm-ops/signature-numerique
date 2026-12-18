@@ -3,7 +3,7 @@ import { db, docs, meta, uid } from './db.js';
 import { APP_VERSION } from './config.js';
 import { initSecurity, requestPersist, refreshBackupBanner } from './security.js';
 import { countVisit, countEvent, statsConfigured, statsEnabled, setStatsEnabled } from './stats.js';
-import { extractTables, parseNumber } from './pdf-table.js';
+import { extractTables, tableFromItems, parseNumber } from './pdf-table.js';
 import { buildXlsx } from './xlsx.js';
 import { t as tr, tMaybe, locale, applyI18n, LANGS, lang, setLang, isPlural } from './i18n.js';
 
@@ -1259,43 +1259,81 @@ function renderExcelPreview() {
     + `<tbody>${rows.map((r, i) => `<tr><td class="rownum">${i + 1}</td>${Array.from({ length: ncol }, (_, c) => fmt(r[c])).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
+let excelRun = 0;
 async function convertPdfToExcel(file) {
   if (!file) return;
-  if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) return toast(tr("Ce fichier n'est pas un PDF."));
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  const isImg = /^image\//.test(file.type) || /\.(jpe?g|png|webp|bmp|gif)$/i.test(file.name);
+  if (!isPdf && !isImg) return toast(tr('Choisissez un PDF ou une photo (JPG, PNG).'), 4000);
+  const run = ++excelRun;
   excel = null;
   $('#excel-file').textContent = tr('Fichier : {name}', { name: file.name });
   const status = $('#excel-status');
-  status.classList.remove('error');
-  status.textContent = tr('Lecture du document…');
+  const say = (text, error = false) => { if (run !== excelRun) return; status.textContent = text; status.classList.toggle('error', error); };
+  say(tr('Lecture du document…'));
   $('#excel-preview').innerHTML = '';
-  ['#excel-options', '#excel-share', '#excel-download'].forEach((sel) => $(sel).classList.add('hidden'));
+  ['#excel-options', '#excel-share', '#excel-download', '#excel-ocr-note'].forEach((sel) => $(sel).classList.add('hidden'));
   if (!excelDialog.open) excelDialog.showModal();
-  let pdf;
-  try {
-    pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-  } catch (e) {
-    console.error(e);
-    status.classList.add('error');
-    status.textContent = tr('Impossible de lire ce PDF (fichier protégé ou endommagé ?).');
-    return;
-  }
-  try {
-    const pages = await extractTables(pdf, (i, n) => { status.textContent = tr('Lecture de la page {i} / {n}…', { i, n }); });
-    if (!pages.some((p) => p.rows.length)) {
-      status.classList.add('error');
-      status.textContent = tr("Ce PDF ne contient pas de texte (document scanné ou photo ?). La conversion ne marche qu'avec des PDF créés par un logiciel (facture, relevé, export…).");
-      return;
+
+  // Lecture des scans (OCR) : moteur chargé seulement si besoin
+  let ocr = null, ocrMod = null, where = '';
+  const getOcr = async () => {
+    if (!ocrMod) ocrMod = await import('./ocr.js');
+    if (!ocr) {
+      say(tr('Préparation de la lecture des scans…'));
+      try {
+        ocr = await ocrMod.createOcr(lang, ({ step, progress }) => {
+          const pc = Math.round(progress * 100);
+          say(step === 'read' ? tr('Lecture du texte {where}… {p} %', { where, p: pc }) : tr('Préparation de la lecture des scans… {p} %', { p: pc }));
+        });
+      } catch (e) {
+        console.error(e);
+        throw new Error('ocr-load');
+      }
     }
-    excel = { name: file.name.replace(/\.pdf$/i, '') || 'tableau', pages };
+    return ocr;
+  };
+
+  let pdf = null;
+  try {
+    let pages;
+    if (isImg) {
+      where = tr('de la photo');
+      const canvas = await (ocrMod = await import('./ocr.js')).renderImage(file);
+      const items = await (await getOcr()).read(canvas);
+      pages = [{ page: 1, rows: tableFromItems(items), ocr: true }];
+    } else {
+      try {
+        pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+      } catch (e) {
+        console.error(e);
+        return say(tr('Impossible de lire ce PDF (fichier protégé ou endommagé ?).'), true);
+      }
+      pages = await extractTables(pdf,
+        (i, n) => say(tr('Lecture de la page {i} / {n}…', { i, n })),
+        async (page, i, n) => {
+          where = tr('(page {i} / {n})', { i, n });
+          const o = await getOcr();
+          return o.read(await ocrMod.renderPdfPage(page));
+        });
+    }
+    if (run !== excelRun) return;
+    if (!pages.some((p) => p.rows.length)) {
+      return say(tr("Aucun texte n'a pu être lu. Essayez avec une photo plus nette, bien éclairée et prise bien à plat."), true);
+    }
+    excel = { name: file.name.replace(/\.[a-z0-9]+$/i, '') || 'tableau', pages, ocr: pages.some((p) => p.ocr) };
     $('#excel-options').classList.toggle('hidden', pages.filter((p) => p.rows.length).length < 2);
+    $('#excel-ocr-note').classList.toggle('hidden', !excel.ocr);
     ['#excel-share', '#excel-download'].forEach((sel) => $(sel).classList.remove('hidden'));
     renderExcelPreview();
   } catch (e) {
     console.error(e);
-    status.classList.add('error');
-    status.textContent = tr('La conversion a échoué.');
+    say(e.message === 'ocr-load'
+      ? tr('La lecture des scans doit être téléchargée une première fois (environ 5 Mo) : connectez-vous à Internet puis réessayez.')
+      : tr('La conversion a échoué.'), true);
   } finally {
-    pdf.destroy();
+    if (ocr) ocr.close();
+    if (pdf) pdf.destroy();
   }
 }
 
@@ -1309,14 +1347,14 @@ $('#excel-close').onclick = () => excelDialog.close();
 $('#excel-download').onclick = () => {
   if (!excel) return;
   downloadBlob(buildXlsx(excelSheets()), `${excel.name}.xlsx`);
-  countEvent('excel-converti');
+  countEvent(excel.ocr ? 'excel-converti-scan' : 'excel-converti');
   toast(tr('Fichier Excel téléchargé ✔'));
 };
 $('#excel-share').onclick = async () => {
   if (!excel) return;
   try {
     const res = await shareBlob(buildXlsx(excelSheets()), `${excel.name}.xlsx`, excel.name);
-    if (res !== 'cancelled') countEvent('excel-converti');
+    if (res !== 'cancelled') countEvent(excel.ocr ? 'excel-converti-scan' : 'excel-converti');
   } catch (e) {
     console.error(e);
     toast(tr('Le partage a échoué.'), 4000);

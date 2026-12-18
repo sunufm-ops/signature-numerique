@@ -168,17 +168,38 @@ function placeRows(rows, bands) {
   });
 }
 
+/** Lignes et colonnes reconstituées à partir de textes positionnés { str, x0, x1, y, fs }. */
+export function tableFromItems(items) {
+  const rows = toRows(items);
+  return dropEmptyColumns(placeRows(rows, columnBands(rows)));
+}
+
+/** Retire les colonnes entièrement vides (fréquentes après une lecture de scan). */
+function dropEmptyColumns(rows) {
+  const width = Math.max(0, ...rows.map((r) => r.length));
+  const keep = [];
+  for (let c = 0; c < width; c++) if (rows.some((r) => (r[c] || '').trim())) keep.push(c);
+  if (keep.length === width) return rows;
+  return rows.map((r) => keep.map((c) => r[c] ?? ''));
+}
+
 /**
  * Extrait le contenu de chaque page sous forme de lignes et colonnes de textes.
- * Renvoie [{ page, rows: [[texte, …], …] }]. onProgress(i, n) est appelé à chaque page.
+ * Renvoie [{ page, rows: [[texte, …], …], ocr }]. onProgress(i, n) est appelé à chaque page.
+ * ocrPage(page, i, n) (facultatif) lit une page sans texte (scan) et renvoie des textes positionnés.
  */
-export async function extractTables(pdf, onProgress = () => {}) {
+export async function extractTables(pdf, onProgress = () => {}, ocrPage = null) {
   const pages = [];
   for (let i = 1; i <= pdf.numPages; i++) {
     onProgress(i, pdf.numPages);
     const page = await pdf.getPage(i);
-    const rows = toRows(await pageItems(page));
-    pages.push({ page: i, rows: placeRows(rows, columnBands(rows)) });
+    let items = await pageItems(page);
+    let ocr = false;
+    if (items.length < 5 && ocrPage) { // page scannée : pas (ou presque pas) de texte
+      items = await ocrPage(page, i, pdf.numPages);
+      ocr = true;
+    }
+    pages.push({ page: i, rows: tableFromItems(items), ocr });
     page.cleanup();
   }
   return pages;

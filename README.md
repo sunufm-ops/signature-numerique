@@ -24,17 +24,31 @@ rien n'est envoyé sur un serveur.
 
 ## Tableau PDF → Excel
 
-Sur l'écran d'accueil, **Convertir un PDF** récupère les tableaux d'un PDF (facture, relevé, liste) dans un fichier
-Excel (.xlsx), **sur l'appareil** : le document n'est envoyé nulle part.
+Sur l'écran d'accueil, **Choisir un PDF ou une photo** récupère les tableaux d'un PDF, d'un scan ou d'une photo
+(facture, relevé, liste) dans un fichier Excel (.xlsx), **sur l'appareil** : le document n'est envoyé nulle part.
 
 - Les lignes et les colonnes sont reconstituées d'après la position des textes (`pdf-table.js`).
 - Les montants deviennent de vrais nombres utilisables dans des calculs : « 15 000 », « 1 234,56 », « 1,234.56 »,
   « 18 % », « (2 500) » (négatif), « 2 500 FCFA ». Les dates, téléphones et références restent du texte.
 - Choix : tout dans une seule feuille (pratique pour un relevé sur plusieurs pages) ou une feuille par page.
 - Le fichier Excel est écrit sans bibliothèque (`xlsx.js`) et s'ouvre dans Excel, LibreOffice et Google Sheets.
-- Limite : un PDF scanné ou photographié ne contient pas de texte et ne peut pas être converti (il faudrait une
-  reconnaissance de caractères). Sur des mises en page complexes, des colonnes peuvent être décalées : un aperçu
-  permet de vérifier avant de télécharger.
+- Sur des mises en page complexes, des colonnes peuvent être décalées : un aperçu permet de vérifier avant de
+  télécharger.
+
+### Lecture des scans et photos (OCR)
+
+Un PDF scanné ou une photo ne contient pas de texte : il est d'abord **lu sur l'appareil** par
+[Tesseract.js](https://tesseract.projectnaptha.com/) 5.1 (`ocr.js`, fichiers dans `vendor/tesseract/`).
+
+- Aucun envoi : le moteur, les modèles de langue (français, ou anglais si l'application est en anglais) et l'image
+  restent sur l'appareil. Aucun appel à un CDN.
+- Environ 5 Mo sont téléchargés **la première fois** qu'un scan est lu (connexion internet nécessaire), puis gardés
+  en cache : ensuite tout fonctionne hors ligne.
+- L'image est nettoyée (noir et blanc adaptatif, effacement des traits du tableau, redressement léger), puis lue en
+  deux passes dont les mots sont fusionnés.
+- Quelques secondes par page sur un ordinateur, davantage sur un téléphone.
+- Fiabilité mesurée : environ 98 % des cellules exactes sur un scan net, 86 à 88 % sur une photo floue et penchée.
+  Un avertissement rappelle de **vérifier les chiffres** avant de les utiliser.
 
 ## Sécurité et sauvegarde (⚙️ Paramètres)
 
@@ -66,7 +80,7 @@ et suivants jusqu'à `765b110`, pour pouvoir le réutiliser.
 
 Pour mesurer l'usage sans rien collecter de personnel, l'application peut envoyer des **compteurs anonymes** à
 [GoatCounter](https://www.goatcounter.com) : une visite par jour et par appareil (`/app` ou `/app-installee`) et des
-événements (`document-ouvert`, `document-signe`, `partage`, `signature-creee`, `installation`, `excel-converti`). Jamais de document,
+événements (`document-ouvert`, `document-signe`, `partage`, `signature-creee`, `installation`, `excel-converti`, `excel-converti-scan`). Jamais de document,
 de signature, de nom de fichier ni de nom de personne ; pas de cookie ni de script externe (simple image de 1 pixel).
 
 Mise en route : créer un compte gratuit sur goatcounter.com, choisir un code (ex. `signaturenumerique`), puis le
@@ -104,10 +118,11 @@ puis ouvrir http://localhost:8080. Pour l'utiliser sur un téléphone, publiez l
 | `config.js` | Version, langue par défaut, code du compteur anonyme |
 | `pdf-table.js` | Reconstitution des tableaux d'un PDF, lecture des montants |
 | `xlsx.js` | Écriture des fichiers Excel (.xlsx) sans bibliothèque |
+| `ocr.js` | Lecture des scans et photos (nettoyage de l'image, Tesseract.js), chargé seulement si besoin |
 | `stats.js` | Compteur anonyme d'utilisation (GoatCounter), désactivable |
 | `i18n.js` | Traductions (français, anglais) et formats de date selon la langue |
 | `sw.js`, `manifest.webmanifest` | PWA : installation et fonctionnement hors connexion |
-| `vendor/` | [PDF.js](https://mozilla.github.io/pdf.js/) 4.10 (affichage) et [pdf-lib](https://pdf-lib.js.org/) 1.17 (écriture du PDF) |
+| `vendor/` | [PDF.js](https://mozilla.github.io/pdf.js/) 4.10 (affichage) et [pdf-lib](https://pdf-lib.js.org/) 1.17 (écriture du PDF) ; `tesseract/` : [Tesseract.js](https://github.com/naptha/tesseract.js) 5.1 et modèles `fra`/`eng` (Apache-2.0), mis en cache au premier usage |
 
 ## À savoir
 

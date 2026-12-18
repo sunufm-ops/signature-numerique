@@ -54,11 +54,11 @@
         <div class="tool-icon">📊</div>
         <div class="tool-text">
           <strong>Tableau PDF → Excel</strong>
-          <span>Récupérez le tableau d'un PDF (facture, relevé, liste…) dans un fichier Excel.</span>
+          <span>Récupérez le tableau d'un PDF ou d'une photo (facture, relevé, liste…) dans un fichier Excel.</span>
         </div>
         <label class="btn secondary">
-          Convertir un PDF
-          <input id="excel-input" type="file" accept="application/pdf,.pdf" hidden />
+          Choisir un PDF ou une photo
+          <input id="excel-input" type="file" accept="application/pdf,.pdf,image/*" hidden />
         </label>
       </div>
 
@@ -297,6 +297,7 @@
         <label class="check"><input type="radio" name="excel-mode" value="single" checked /> Tout dans une seule feuille</label>
         <label class="check"><input type="radio" name="excel-mode" value="pages" /> Une feuille par page</label>
       </div>
+      <p id="excel-ocr-note" class="excel-ocr hidden">⚠️ Texte lu sur une image : vérifiez bien les chiffres avant de les utiliser.</p>
       <div id="excel-preview" class="excel-preview"></div>
       <p class="muted small-text">La conversion se fait sur cet appareil : le document n'est envoyé nulle part. Vérifiez le résultat : sur certains PDF, des colonnes peuvent être décalées.</p>
       <div class="dialog-actions">
