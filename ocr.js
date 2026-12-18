@@ -181,7 +181,9 @@ function wordsToItems(words, lines = []) {
     const bl = w.baseline && Number.isFinite(w.baseline.y0) && w.baseline.y0 > 0 ? (w.baseline.y0 + w.baseline.y1) / 2 : w.bbox.y1;
     const cx = w.bbox.x0, cy = Math.min(bl, w.bbox.y1);
     const x = cx * cos - cy * sin, y = cx * sin + cy * cos;
-    return { str: tidy(w.text), x0: x, x1: x + (w.bbox.x1 - w.bbox.x0), y, fs };
+    // un titre en grand garde sa propre taille : ses espaces entre mots ne sont pas pris pour des colonnes
+    const own = Math.min(3 * fs, Math.max(fs, (w.bbox.y1 - w.bbox.y0) / 0.72));
+    return { str: tidy(w.text), x0: x, x1: x + (w.bbox.x1 - w.bbox.x0), y, fs: own };
   }).filter((it) => it.str);
 }
 
