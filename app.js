@@ -10,9 +10,16 @@ const { PDFDocument, StandardFonts, rgb, degrees } = window.PDFLib;
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
-function toast(msg, ms = 2600) {
+function toast(msg, ms = 2600, action = null) {
   const t = $('#toast');
   t.textContent = msg;
+  if (action) {
+    const b = document.createElement('button');
+    b.className = 'toast-btn';
+    b.textContent = action.label;
+    b.onclick = () => { t.classList.remove('show'); action.onClick(); };
+    t.appendChild(b);
+  }
   t.classList.add('show');
   clearTimeout(toast._t);
   toast._t = setTimeout(() => t.classList.remove('show'), ms);
@@ -892,8 +899,101 @@ async function renderHistory() {
       </div>
       <span class="badge ${signed ? 'signed' : 'draft'}">${signed ? 'Signé' : 'Brouillon'}</span>`;
     row.onclick = () => openDocDetail(d.id);
-    list.appendChild(row);
+
+    // Ligne glissable : glisser vers la gauche fait apparaître « Supprimer »
+    const wrap = document.createElement('div');
+    wrap.className = 'swipe';
+    wrap.innerHTML = '<button class="swipe-del" aria-label="Supprimer">🗑️<span>Supprimer</span></button>';
+    wrap.appendChild(row);
+    wrap.querySelector('.swipe-del').onclick = () => deleteDocFromHistory(d, wrap);
+    enableSwipe(wrap, row);
+    list.appendChild(wrap);
   }
+}
+
+const SWIPE_W = 96;
+let openSwipe = null;
+
+function setSwipe(wrap, row, open) {
+  row.style.transition = 'transform .2s ease';
+  row.style.transform = open ? `translateX(-${SWIPE_W}px)` : '';
+  wrap.classList.toggle('open', open);
+  if (open) {
+    if (openSwipe && openSwipe.wrap !== wrap) setSwipe(openSwipe.wrap, openSwipe.row, false);
+    openSwipe = { wrap, row };
+  } else if (openSwipe && openSwipe.wrap === wrap) {
+    openSwipe = null;
+  }
+}
+
+function enableSwipe(wrap, row) {
+  let sx = 0, sy = 0, base = 0, dx = 0, mode = null, id = null, justSwiped = false;
+  row.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    sx = e.clientX; sy = e.clientY; dx = 0; mode = null; id = e.pointerId;
+    base = wrap.classList.contains('open') ? -SWIPE_W : 0;
+    if (openSwipe && openSwipe.wrap !== wrap) setSwipe(openSwipe.wrap, openSwipe.row, false);
+  });
+  row.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== id) return;
+    const mx = e.clientX - sx, my = e.clientY - sy;
+    if (!mode) {
+      if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+      mode = Math.abs(mx) > Math.abs(my) ? 'swipe' : 'scroll';
+      if (mode === 'swipe') { row.setPointerCapture(id); row.style.transition = 'none'; }
+    }
+    if (mode !== 'swipe') return;
+    dx = Math.max(-SWIPE_W * 1.3, Math.min(0, base + mx));
+    row.style.transform = `translateX(${dx}px)`;
+  });
+  const end = (e) => {
+    if (e.pointerId !== id) return;
+    id = null;
+    if (mode === 'swipe') {
+      setSwipe(wrap, row, dx < -SWIPE_W / 2);
+      // le « click » qui suit un glissement ne doit ni ouvrir le détail ni refermer la ligne
+      justSwiped = true;
+      setTimeout(() => { justSwiped = false; }, 350);
+    }
+    mode = null;
+  };
+  row.addEventListener('pointerup', end);
+  row.addEventListener('pointercancel', end);
+  // Un appui sur une ligne ouverte la referme au lieu d'ouvrir le détail
+  row.addEventListener('click', (ev) => {
+    if (justSwiped) {
+      justSwiped = false;
+      ev.stopImmediatePropagation();
+      return;
+    }
+    if (wrap.classList.contains('open')) {
+      ev.stopImmediatePropagation();
+      setSwipe(wrap, row, false);
+    }
+  }, { capture: true });
+}
+
+document.addEventListener('pointerdown', (e) => {
+  if (openSwipe && !openSwipe.wrap.contains(e.target)) setSwipe(openSwipe.wrap, openSwipe.row, false);
+});
+
+async function deleteDocFromHistory(d, wrap) {
+  const full = await db.get('documents', d.id);
+  await db.del('documents', d.id);
+  if (current && current.id === d.id) closeEditor();
+  openSwipe = null;
+  wrap.style.height = `${wrap.offsetHeight}px`;
+  wrap.classList.add('removing');
+  requestAnimationFrame(() => { wrap.style.height = '0px'; });
+  setTimeout(renderHistory, 260);
+  toast(`« ${d.name} » supprimé`, 5000, {
+    label: 'Annuler',
+    onClick: async () => {
+      if (full) await db.put('documents', full);
+      renderHistory();
+      toast('Document restauré');
+    },
+  });
 }
 $('#history-search').addEventListener('input', renderHistory);
 
