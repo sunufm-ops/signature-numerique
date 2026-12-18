@@ -187,11 +187,14 @@ export async function openPlans(reason) {
       </div>`;
   };
   const anyBuy = canBuy('pro') || canBuy('entreprise');
+  const online = Boolean(region.checkout?.pro?.m || region.checkout?.entreprise?.m);
   const payText = !anyBuy
     ? t("Contactez votre revendeur pour payer et recevoir un code d'activation.")
-    : region.pay === 'mobile'
-      ? t("Paiement par Mobile Money (Wave, Orange Money, MTN…). Vous recevez ensuite un code d'activation par WhatsApp.")
-      : t("Paiement sécurisé par carte bancaire. Vous recevez ensuite votre code d'activation.");
+    : online
+      ? t("Paiement sécurisé en ligne. Vous recevez ensuite votre code d'activation par e-mail.")
+      : region.pay === 'mobile'
+        ? t("Paiement par Mobile Money (Wave, Orange Money, MTN…). Vous recevez ensuite un code d'activation par WhatsApp.")
+        : t("Écrivez-nous sur WhatsApp pour payer. Vous recevez ensuite un code d'activation.");
   const options = Object.entries(REGIONS)
     .map(([k, r]) => `<option value="${k}" ${k === regionKey ? 'selected' : ''}>${esc(t(r.label))}</option>`).join('');
   $('#plans-body').innerHTML = `

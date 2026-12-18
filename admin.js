@@ -97,6 +97,7 @@ function addMonths(ts, n) {
 const newId = () => `L${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${toB64u(crypto.getRandomValues(new Uint8Array(3))).toUpperCase()}`;
 
 let lastMessage = '';
+let lastSubject = '';
 $('#btn-create').onclick = async () => {
   const name = $('#c-name').value.trim();
   if (!name) return toast('Indiquez le nom du client.');
@@ -110,11 +111,25 @@ $('#btn-create').onclick = async () => {
   const token = `SN1-${data}.${toB64u(sig)}`;
   const link = `${$('#c-url').value.trim()}#licence=${token}`;
 
-  await op('issued', 'readwrite', (s) => s.put({ ...payload, note: $('#c-note').value.trim(), token }));
+  await op('issued', 'readwrite', (s) => s.put({ ...payload, email: $('#c-email').value.trim() || undefined, note: $('#c-note').value.trim(), token }));
   $('#r-code').textContent = token;
   $('#r-link').textContent = link;
-  lastMessage = `Bonjour ${name},\nmerci pour votre achat de l'offre ${PLAN_LABEL[plan]} de Signature Numérique (${dur === 'life' ? 'à vie' : `valable jusqu'au ${fmtDay(payload.expires)}`}).\n\nOuvrez ce lien sur votre téléphone pour l'activer :\n${link}\n\nOu collez ce code dans Paramètres > Mon offre :\n${token}`;
+  const email = $('#c-email').value.trim();
+  const lang = $('#c-lang').value;
+  const until = dur === 'life' ? null : new Date(payload.expires);
+  if (lang === 'en') {
+    const planEn = { pro: 'Pro', entreprise: 'Business' }[plan];
+    const validity = until ? `valid until ${until.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}` : 'lifetime';
+    lastSubject = `Your Digital Signature ${planEn} activation code`;
+    lastMessage = `Hello ${name},\nthank you for purchasing the ${planEn} plan of Digital Signature (${validity}).\n\nOpen this link on your phone or computer to activate it:\n${link}\n\nOr paste this code in Settings > My plan:\n${token}`;
+  } else {
+    lastSubject = `Votre code d'activation Signature Numérique ${PLAN_LABEL[plan]}`;
+    lastMessage = `Bonjour ${name},\nmerci pour votre achat de l'offre ${PLAN_LABEL[plan]} de Signature Numérique (${dur === 'life' ? 'à vie' : `valable jusqu'au ${fmtDay(payload.expires)}`}).\n\nOuvrez ce lien sur votre téléphone pour l'activer :\n${link}\n\nOu collez ce code dans Paramètres > Mon offre :\n${token}`;
+  }
   $('#r-wa').href = `https://wa.me/${tel}?text=${encodeURIComponent(lastMessage)}`;
+  $('#r-wa').classList.toggle('hidden', !tel);
+  $('#r-mail').href = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(lastSubject)}&body=${encodeURIComponent(lastMessage)}`;
+  $('#r-mail').classList.toggle('hidden', !email);
   $('#result').classList.remove('hidden');
   renderList();
   toast('Code créé ✔');
@@ -138,8 +153,8 @@ async function renderList() {
 $('#btn-csv').onclick = async () => {
   const rows = await issued();
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const csv = ['date;numero;client;whatsapp;offre;fin;note;code']
-    .concat(rows.map((r) => [fmtDay(r.issued), r.id, r.name, r.tel, PLAN_LABEL[r.plan], fmtDay(r.expires), r.note, r.token].map(q).join(';')))
+  const csv = ['date;numero;client;whatsapp;email;offre;fin;note;code']
+    .concat(rows.map((r) => [fmtDay(r.issued), r.id, r.name, r.tel, r.email, PLAN_LABEL[r.plan], fmtDay(r.expires), r.note, r.token].map(q).join(';')))
     .join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));

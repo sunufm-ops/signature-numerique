@@ -52,6 +52,10 @@
       <div class="grid2">
         <label>Nom du client <input type="text" id="c-name" maxlength="60" placeholder="Ex. : Cabinet Diop" /></label>
         <label>WhatsApp du client (facultatif) <input type="text" id="c-tel" maxlength="20" placeholder="Ex. : 221770000000" inputmode="numeric" /></label>
+        <label>E-mail du client (facultatif) <input type="email" id="c-email" maxlength="120" placeholder="Ex. : client@exemple.com" /></label>
+        <label>Langue du message
+          <select id="c-lang"><option value="fr">Français</option><option value="en">English</option></select>
+        </label>
         <label>Offre
           <select id="c-plan"><option value="pro">Pro</option><option value="entreprise">Entreprise</option></select>
         </label>
@@ -63,7 +67,7 @@
             <option value="life">À vie</option>
           </select>
         </label>
-        <label>Paiement reçu (note interne) <input type="text" id="c-note" maxlength="80" placeholder="Ex. : Wave 3 000 FCFA, réf. 12345" /></label>
+        <label>Paiement reçu (note interne) <input type="text" id="c-note" maxlength="80" placeholder="Ex. : Wave 3 000 FCFA, réf. 12345 · Paystack, réf. T123…" /></label>
         <label>Adresse de l'application <input type="text" id="c-url" /></label>
       </div>
       <button class="btn primary" id="btn-create">Créer le code</button>
@@ -72,6 +76,7 @@
         <label>Lien d'activation (le client l'ouvre et l'offre s'active toute seule) <div class="code" id="r-link"></div></label>
         <div class="row-btns start">
           <a class="btn secondary" id="r-wa" target="_blank" rel="noopener">Envoyer par WhatsApp</a>
+          <a class="btn secondary" id="r-mail">Envoyer par e-mail</a>
           <button class="btn ghost" id="r-copy">Copier le message</button>
         </div>
       </div>

@@ -336,8 +336,10 @@ const EN = {
   'Reste du monde': 'Rest of the world',
   'Paiement par Mobile Money (Wave, Orange Money, MTN…). Vous recevez ensuite un code d\'activation par WhatsApp.':
     "Payment by Mobile Money (Wave, Orange Money, MTN…). You then receive an activation code via WhatsApp.",
-  'Paiement sécurisé par carte bancaire. Vous recevez ensuite votre code d\'activation.':
-    'Secure card payment. You then receive your activation code.',
+  "Paiement sécurisé en ligne. Vous recevez ensuite votre code d'activation par e-mail.":
+    'Secure online payment. You then receive your activation code by e-mail.',
+  "Écrivez-nous sur WhatsApp pour payer. Vous recevez ensuite un code d'activation.":
+    'Message us on WhatsApp to pay. You then receive an activation code.',
   "Contactez votre revendeur pour payer et recevoir un code d'activation.": 'Contact your reseller to pay and receive an activation code.',
   "Vos documents restent sur votre appareil, quelle que soit l'offre.": 'Your documents stay on your device, whatever the plan.',
   "J'ai un code d'activation": 'I have an activation code',

@@ -61,6 +61,10 @@ sans connexion, et le client peut la changer dans la fenêtre des offres :
 Pour chaque région, `checkout` peut recevoir des liens de paiement en ligne (Stripe Payment Links, Paystack, CinetPay…).
 Sans lien, les boutons d'achat ouvrent WhatsApp avec un message prérempli (offre, période, région).
 
+**Après un paiement en ligne** : réglez le lien de paiement pour rediriger vers `merci.html` (page bilingue qui annonce
+l'envoi du code par e-mail). Le paiement vous est notifié par le prestataire ; créez alors le code dans `admin.html`
+en indiquant l'e-mail et la langue du client, puis cliquez sur **Envoyer par e-mail**.
+
 ## Langues
 
 L'application est en **français** et en **anglais**. La langue suit celle du téléphone et se change dans
