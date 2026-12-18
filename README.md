@@ -81,7 +81,7 @@ un dictionnaire.
 la date et l'heure, le signataire, les éléments apposés et l'historique. Le même contenu est joint au PDF
 (`journal-de-preuve.json`).
 
-**Codes d'activation** : un code `SN1-…` est signé (ECDSA P-256) avec la clé privée du vendeur. L'application le
+**Codes d'activation** : un code court `SN2-…` (environ 100 caractères ; les anciens codes `SN1-…` restent acceptés) est signé (ECDSA P-256) avec la clé privée du vendeur. L'application le
 vérifie hors connexion avec la clé publique de `config.js`. Un code modifié est refusé, et reculer la date du téléphone
 ne prolonge pas une licence.
 

@@ -1,8 +1,7 @@
 // Licences vérifiées sur l'appareil, sans serveur.
 //
-// Un code de licence a la forme « SN1-<données>.<signature> » :
-//  - <données> : JSON en base64url { v, id, plan, name, tel, issued, expires } ;
-//  - <signature> : ECDSA P-256 / SHA-256 des <données>, faite avec la clé PRIVÉE du vendeur (admin.html).
+// Un code de licence est signé (ECDSA P-256 / SHA-256) avec la clé PRIVÉE du vendeur (admin.html).
+// Format actuel : code court « SN2-… » (voir verifyToken). Les anciens codes longs « SN1-… » restent acceptés.
 // L'application vérifie la signature avec la clé PUBLIQUE de config.js : un code modifié est refusé.
 import { meta } from './db.js';
 import { LICENCE_PUBLIC_KEY, FREE_DOCS_PER_MONTH } from './config.js';
@@ -22,17 +21,54 @@ async function getPublicKey() {
 
 export const licencesConfigured = () => !!LICENCE_PUBLIC_KEY;
 
-/** Renvoie { payload } ou { error: 'format' | 'config' | 'signature' }. */
-export async function verifyToken(token) {
-  const m = /^SN1-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(String(token || '').replace(/\s+/g, ''));
-  if (!m) return { error: 'format' };
+// Code court « SN2-… » (≈ 100 caractères) : 10 octets de données + 64 octets de signature, en base64url.
+//  octet 0 : version (2) · octet 1 : offre (1 = pro, 2 = entreprise) · octets 2-5 : numéro aléatoire
+//  octets 6-7 : jour d'émission · octets 8-9 : dernier jour de validité (0xFFFF = à vie)
+//  Les jours sont comptés depuis le 1er janvier 2024 (UTC).
+export const DAY0 = Date.UTC(2024, 0, 1);
+const DAY = 86400000;
+const PLAN_CODES = { 1: 'pro', 2: 'entreprise' };
+
+async function verifySig(sig, data) {
   const key = await getPublicKey();
-  if (!key) return { error: 'config' };
-  let ok = false;
+  if (!key) return 'config';
   try {
-    ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, fromB64u(m[2]), new TextEncoder().encode(m[1]));
-  } catch { ok = false; }
-  if (!ok) return { error: 'signature' };
+    return (await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, sig, data)) ? 'ok' : 'signature';
+  } catch {
+    return 'signature';
+  }
+}
+
+/** Renvoie { payload } ou { error: 'format' | 'config' | 'signature' }. Accepte les codes courts (SN2) et longs (SN1). */
+export async function verifyToken(token) {
+  const clean = String(token || '').replace(/\s+/g, '');
+
+  const short = /^SN2-([A-Za-z0-9_-]+)$/.exec(clean);
+  if (short) {
+    let bytes;
+    try { bytes = fromB64u(short[1]); } catch { return { error: 'format' }; }
+    if (bytes.length !== 74 || bytes[0] !== 2 || !PLAN_CODES[bytes[1]]) return { error: 'format' };
+    const res = await verifySig(bytes.slice(10), bytes.slice(0, 10));
+    if (res !== 'ok') return { error: res };
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, 10);
+    const issuedDay = dv.getUint16(6), lastDay = dv.getUint16(8);
+    const id = 'L' + [...bytes.slice(2, 6)].map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+    return {
+      payload: {
+        v: 2, id, plan: PLAN_CODES[bytes[1]],
+        issued: DAY0 + issuedDay * DAY,
+        expires: lastDay === 0xFFFF ? null : DAY0 + (lastDay + 1) * DAY - 1,
+      },
+      token: clean,
+    };
+  }
+
+  const m = /^SN1-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(clean);
+  if (!m) return { error: 'format' };
+  let sig;
+  try { sig = fromB64u(m[2]); } catch { return { error: 'format' }; }
+  const res = await verifySig(sig, new TextEncoder().encode(m[1]));
+  if (res !== 'ok') return { error: res };
   try {
     return { payload: JSON.parse(new TextDecoder().decode(fromB64u(m[1]))), token: `SN1-${m[1]}.${m[2]}` };
   } catch {

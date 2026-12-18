@@ -73,7 +73,7 @@ const EN = {
   '⭐ Mon offre': '⭐ My plan',
   'Voir les offres': 'See plans',
   'Retirer la licence': 'Remove licence',
-  "Collez ici votre code d'activation (SN1-…)": 'Paste your activation code here (SN1-…)',
+  "Collez ici votre code d'activation (SN2-…)": 'Paste your activation code here (SN2-…)',
   '👤 Signataire': '👤 Signer',
   'Votre nom (affiché dans le journal de preuve)': 'Your name (shown in the proof log)',
   'Ex. : Awa Diop': 'E.g. Jane Smith',

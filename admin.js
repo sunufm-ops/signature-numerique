@@ -94,7 +94,6 @@ function addMonths(ts, n) {
   d.setHours(23, 59, 59, 0);
   return d.getTime();
 }
-const newId = () => `L${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${toB64u(crypto.getRandomValues(new Uint8Array(3))).toUpperCase()}`;
 
 let lastMessage = '';
 let lastSubject = '';
@@ -105,10 +104,24 @@ $('#btn-create').onclick = async () => {
   const plan = $('#c-plan').value;
   const dur = $('#c-duration').value;
   const now = Date.now();
-  const payload = { v: 1, id: newId(), plan, name, tel: tel || undefined, issued: now, expires: dur === 'life' ? null : addMonths(now, +dur) };
-  const data = toB64u(new TextEncoder().encode(JSON.stringify(payload)));
-  const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, keys.privateKey, new TextEncoder().encode(data)));
-  const token = `SN1-${data}.${toB64u(sig)}`;
+  // Code court SN2 : 10 octets (version, offre, numéro, jour d'émission, dernier jour) + signature de 64 octets
+  const DAY0 = Date.UTC(2024, 0, 1), DAY = 86400000;
+  const rnd = crypto.getRandomValues(new Uint8Array(4));
+  const data = new Uint8Array(10);
+  const dv = new DataView(data.buffer);
+  data[0] = 2;
+  data[1] = plan === 'entreprise' ? 2 : 1;
+  data.set(rnd, 2);
+  dv.setUint16(6, Math.floor((now - DAY0) / DAY));
+  const expires = dur === 'life' ? null : addMonths(now, +dur);
+  const lastDay = expires == null ? 0xFFFF : Math.floor((expires - DAY0) / DAY);
+  dv.setUint16(8, lastDay);
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, keys.privateKey, data));
+  const full = new Uint8Array(74);
+  full.set(data); full.set(sig, 10);
+  const token = `SN2-${toB64u(full)}`;
+  const id = 'L' + [...rnd].map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+  const payload = { v: 2, id, plan, name, tel: tel || undefined, issued: now, expires: lastDay === 0xFFFF ? null : DAY0 + (lastDay + 1) * DAY - 1 };
   const link = `${$('#c-url').value.trim()}#licence=${token}`;
 
   await op('issued', 'readwrite', (s) => s.put({ ...payload, email: $('#c-email').value.trim() || undefined, note: $('#c-note').value.trim(), token }));
