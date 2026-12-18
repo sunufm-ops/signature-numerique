@@ -3,6 +3,8 @@ import { db, docs, meta, uid } from './db.js';
 import { APP_VERSION } from './config.js';
 import { initSecurity, requestPersist, refreshBackupBanner } from './security.js';
 import { countVisit, countEvent, statsConfigured, statsEnabled, setStatsEnabled } from './stats.js';
+import { extractTables, parseNumber } from './pdf-table.js';
+import { buildXlsx } from './xlsx.js';
 import { t as tr, tMaybe, locale, applyI18n, LANGS, lang, setLang, isPlural } from './i18n.js';
 
 applyI18n();
@@ -56,7 +58,7 @@ function downloadBlob(blob, filename) {
 }
 
 async function shareBlob(blob, filename, title) {
-  const file = new File([blob], filename, { type: 'application/pdf' });
+  const file = new File([blob], filename, { type: blob.type || 'application/pdf' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title, text: title });
@@ -507,6 +509,7 @@ async function loadIntoEditor(doc) {
   current.pageCount = pdfjsDoc.numPages;
 
   $('#drop-zone').classList.add('hidden');
+  $('#tools-zone').classList.add('hidden');
   $('#editor').classList.remove('hidden');
   $('#doc-name').textContent = doc.name;
   showView('sign');
@@ -564,6 +567,7 @@ function closeEditor() {
   $('#pages').innerHTML = '';
   $('#editor').classList.add('hidden');
   $('#drop-zone').classList.remove('hidden');
+  $('#tools-zone').classList.remove('hidden');
   $('#pdf-input').value = '';
 }
 
@@ -1221,6 +1225,103 @@ langSel.addEventListener('change', async () => {
   if (current) await persistCurrent();
   setLang(langSel.value);
 });
+
+// --- Tableau PDF → Excel (tout se fait sur l'appareil) ---------------------------------
+const excelDialog = $('#excel-dialog');
+let excel = null; // { name, pages }
+
+function excelSheets() {
+  const single = $('input[name="excel-mode"]:checked').value === 'single';
+  const cells = (rows) => rows.map((r) => r.map((txt) => (txt ? (parseNumber(txt, lang) || txt) : null)));
+  const pages = excel.pages.filter((p) => p.rows.length);
+  if (single || pages.length < 2) return [{ name: tr('Tableau'), rows: cells(pages.flatMap((p) => p.rows)) }];
+  return pages.map((p) => ({ name: tr('Page {n}', { n: p.page }), rows: cells(p.rows) }));
+}
+
+function renderExcelPreview() {
+  const sheet = excelSheets()[0];
+  const rows = sheet.rows.slice(0, 20);
+  const ncol = Math.max(1, ...rows.map((r) => r.length));
+  const total = excel.pages.reduce((n, p) => n + p.rows.length, 0);
+  const maxCol = Math.max(1, ...excel.pages.flatMap((p) => p.rows.map((r) => r.length)));
+  const col = (i) => { let s = ''; for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
+  const fmt = (c) => {
+    if (c == null) return '<td></td>';
+    if (typeof c === 'string') return `<td>${escapeHtml(c)}</td>`;
+    const pct = c.fmt === 'pct' || c.fmt === 'pct2';
+    const opts = pct ? { style: 'percent', minimumFractionDigits: c.fmt === 'pct2' ? 2 : 0, maximumFractionDigits: 2 }
+      : c.fmt === 'th2' ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 10 };
+    const v = c.n.toLocaleString(locale(), opts);
+    return `<td class="num">${v}</td>`;
+  };
+  $('#excel-status').textContent = tr('{p} page(s) · {r} lignes · {c} colonnes', { p: excel.pages.length, r: total, c: maxCol });
+  $('#excel-preview').innerHTML = `<table><thead><tr><th></th>${Array.from({ length: ncol }, (_, i) => `<th>${col(i)}</th>`).join('')}</tr></thead>`
+    + `<tbody>${rows.map((r, i) => `<tr><td class="rownum">${i + 1}</td>${Array.from({ length: ncol }, (_, c) => fmt(r[c])).join('')}</tr>`).join('')}</tbody></table>`;
+}
+
+async function convertPdfToExcel(file) {
+  if (!file) return;
+  if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) return toast(tr("Ce fichier n'est pas un PDF."));
+  excel = null;
+  $('#excel-file').textContent = tr('Fichier : {name}', { name: file.name });
+  const status = $('#excel-status');
+  status.classList.remove('error');
+  status.textContent = tr('Lecture du document…');
+  $('#excel-preview').innerHTML = '';
+  ['#excel-options', '#excel-share', '#excel-download'].forEach((sel) => $(sel).classList.add('hidden'));
+  if (!excelDialog.open) excelDialog.showModal();
+  let pdf;
+  try {
+    pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  } catch (e) {
+    console.error(e);
+    status.classList.add('error');
+    status.textContent = tr('Impossible de lire ce PDF (fichier protégé ou endommagé ?).');
+    return;
+  }
+  try {
+    const pages = await extractTables(pdf, (i, n) => { status.textContent = tr('Lecture de la page {i} / {n}…', { i, n }); });
+    if (!pages.some((p) => p.rows.length)) {
+      status.classList.add('error');
+      status.textContent = tr("Ce PDF ne contient pas de texte (document scanné ou photo ?). La conversion ne marche qu'avec des PDF créés par un logiciel (facture, relevé, export…).");
+      return;
+    }
+    excel = { name: file.name.replace(/\.pdf$/i, '') || 'tableau', pages };
+    $('#excel-options').classList.toggle('hidden', pages.filter((p) => p.rows.length).length < 2);
+    ['#excel-share', '#excel-download'].forEach((sel) => $(sel).classList.remove('hidden'));
+    renderExcelPreview();
+  } catch (e) {
+    console.error(e);
+    status.classList.add('error');
+    status.textContent = tr('La conversion a échoué.');
+  } finally {
+    pdf.destroy();
+  }
+}
+
+$('#excel-input').addEventListener('change', (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  convertPdfToExcel(f);
+});
+$$('input[name="excel-mode"]').forEach((r) => r.addEventListener('change', () => excel && renderExcelPreview()));
+$('#excel-close').onclick = () => excelDialog.close();
+$('#excel-download').onclick = () => {
+  if (!excel) return;
+  downloadBlob(buildXlsx(excelSheets()), `${excel.name}.xlsx`);
+  countEvent('excel-converti');
+  toast(tr('Fichier Excel téléchargé ✔'));
+};
+$('#excel-share').onclick = async () => {
+  if (!excel) return;
+  try {
+    const res = await shareBlob(buildXlsx(excelSheets()), `${excel.name}.xlsx`, excel.name);
+    if (res !== 'cancelled') countEvent('excel-converti');
+  } catch (e) {
+    console.error(e);
+    toast(tr('Le partage a échoué.'), 4000);
+  }
+};
 
 // --- Nom du signataire (journal de preuve) ---------------------------------------
 async function initProfile() {

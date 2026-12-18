@@ -22,6 +22,20 @@ Application web (PWA, fonctionne hors connexion) pour **signer des documents PDF
 Toutes les données (signatures et documents) restent **sur votre appareil** (IndexedDB du navigateur) :
 rien n'est envoyé sur un serveur.
 
+## Tableau PDF → Excel
+
+Sur l'écran d'accueil, **Convertir un PDF** récupère les tableaux d'un PDF (facture, relevé, liste) dans un fichier
+Excel (.xlsx), **sur l'appareil** : le document n'est envoyé nulle part.
+
+- Les lignes et les colonnes sont reconstituées d'après la position des textes (`pdf-table.js`).
+- Les montants deviennent de vrais nombres utilisables dans des calculs : « 15 000 », « 1 234,56 », « 1,234.56 »,
+  « 18 % », « (2 500) » (négatif), « 2 500 FCFA ». Les dates, téléphones et références restent du texte.
+- Choix : tout dans une seule feuille (pratique pour un relevé sur plusieurs pages) ou une feuille par page.
+- Le fichier Excel est écrit sans bibliothèque (`xlsx.js`) et s'ouvre dans Excel, LibreOffice et Google Sheets.
+- Limite : un PDF scanné ou photographié ne contient pas de texte et ne peut pas être converti (il faudrait une
+  reconnaissance de caractères). Sur des mises en page complexes, des colonnes peuvent être décalées : un aperçu
+  permet de vérifier avant de télécharger.
+
 ## Sécurité et sauvegarde (⚙️ Paramètres)
 
 - **Code PIN (4 à 6 chiffres)** : chiffre les signatures, les fiches et les PDF stockés sur l'appareil
@@ -52,7 +66,7 @@ et suivants jusqu'à `765b110`, pour pouvoir le réutiliser.
 
 Pour mesurer l'usage sans rien collecter de personnel, l'application peut envoyer des **compteurs anonymes** à
 [GoatCounter](https://www.goatcounter.com) : une visite par jour et par appareil (`/app` ou `/app-installee`) et des
-événements (`document-ouvert`, `document-signe`, `partage`, `signature-creee`, `installation`). Jamais de document,
+événements (`document-ouvert`, `document-signe`, `partage`, `signature-creee`, `installation`, `excel-converti`). Jamais de document,
 de signature, de nom de fichier ni de nom de personne ; pas de cookie ni de script externe (simple image de 1 pixel).
 
 Mise en route : créer un compte gratuit sur goatcounter.com, choisir un code (ex. `signaturenumerique`), puis le
@@ -88,6 +102,8 @@ puis ouvrir http://localhost:8080. Pour l'utiliser sur un téléphone, publiez l
 | `crypto.js` | Primitives de chiffrement (Web Crypto) |
 | `security.js` | Code PIN, écran de verrouillage, verrouillage automatique, écran Paramètres |
 | `config.js` | Version, langue par défaut, code du compteur anonyme |
+| `pdf-table.js` | Reconstitution des tableaux d'un PDF, lecture des montants |
+| `xlsx.js` | Écriture des fichiers Excel (.xlsx) sans bibliothèque |
 | `stats.js` | Compteur anonyme d'utilisation (GoatCounter), désactivable |
 | `i18n.js` | Traductions (français, anglais) et formats de date selon la langue |
 | `sw.js`, `manifest.webmanifest` | PWA : installation et fonctionnement hors connexion |

@@ -50,6 +50,18 @@
         </div>
       </div>
 
+      <div id="tools-zone" class="tool-card">
+        <div class="tool-icon">📊</div>
+        <div class="tool-text">
+          <strong>Tableau PDF → Excel</strong>
+          <span>Récupérez le tableau d'un PDF (facture, relevé, liste…) dans un fichier Excel.</span>
+        </div>
+        <label class="btn secondary">
+          Convertir un PDF
+          <input id="excel-input" type="file" accept="application/pdf,.pdf" hidden />
+        </label>
+      </div>
+
       <div id="editor" class="editor hidden">
         <aside class="toolbar">
           <div class="doc-name" id="doc-name"></div>
@@ -273,6 +285,26 @@
   <!-- ============ MODALE DÉTAIL HISTORIQUE ============ -->
   <dialog id="doc-dialog" class="dialog">
     <div class="dialog-body" id="doc-dialog-body"></div>
+  </dialog>
+
+  <!-- ============ MODALE TABLEAU PDF → EXCEL ============ -->
+  <dialog id="excel-dialog" class="dialog dialog-wide">
+    <div class="dialog-body">
+      <h2>📊 Tableau PDF → Excel</h2>
+      <p class="muted small-text" id="excel-file"></p>
+      <p id="excel-status" class="excel-status"></p>
+      <div id="excel-options" class="excel-options hidden">
+        <label class="check"><input type="radio" name="excel-mode" value="single" checked /> Tout dans une seule feuille</label>
+        <label class="check"><input type="radio" name="excel-mode" value="pages" /> Une feuille par page</label>
+      </div>
+      <div id="excel-preview" class="excel-preview"></div>
+      <p class="muted small-text">La conversion se fait sur cet appareil : le document n'est envoyé nulle part. Vérifiez le résultat : sur certains PDF, des colonnes peuvent être décalées.</p>
+      <div class="dialog-actions">
+        <button class="btn ghost" id="excel-close">Fermer</button>
+        <button class="btn secondary hidden" id="excel-share">📤 Partager</button>
+        <button class="btn primary hidden" id="excel-download">⬇️ Télécharger Excel</button>
+      </div>
+    </div>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

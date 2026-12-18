@@ -68,7 +68,7 @@ main { padding: 16px; max-width: 1400px; margin: 0 auto; }
 /* ---------- Zone de dépôt ---------- */
 .drop-zone {
   border: 2px dashed #b6c3d6; border-radius: 18px; background: var(--card);
-  min-height: 55vh; display: flex; align-items: center; justify-content: center; text-align: center;
+  min-height: 45vh; display: flex; align-items: center; justify-content: center; text-align: center;
   padding: 24px; transition: background .2s, border-color .2s;
 }
 .drop-zone.over { background: #eaf1fb; border-color: var(--primary-2); }
@@ -308,3 +308,20 @@ input[type="password"] {
 .proof-row { font-size: .88rem; cursor: pointer; }
 .set-row input[type="text"] { flex: 1 1 220px; }
 
+
+/* ---------- Tableau PDF → Excel ---------- */
+.tool-card { margin-top: 14px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.tool-icon { font-size: 2rem; }
+.tool-text { flex: 1 1 220px; display: flex; flex-direction: column; gap: 2px; }
+.tool-text span { color: var(--muted); font-size: .9rem; }
+.dialog-wide { width: min(860px, 96vw); }
+.excel-status { margin: 0; font-weight: 600; }
+.excel-status.error { color: #b42318; font-weight: 500; }
+.excel-options { display: flex; gap: 18px; flex-wrap: wrap; }
+.excel-preview { overflow: auto; max-height: 50vh; border: 1px solid var(--border); border-radius: 10px; }
+.excel-preview:empty { display: none; }
+.excel-preview table { border-collapse: collapse; font-size: .82rem; min-width: 100%; }
+.excel-preview th { position: sticky; top: 0; background: #eef2f7; color: var(--muted); font-weight: 600; }
+.excel-preview th, .excel-preview td { border: 1px solid var(--border); padding: 4px 8px; white-space: nowrap; text-align: left; }
+.excel-preview td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.excel-preview td.rownum { background: #eef2f7; color: var(--muted); text-align: right; }
