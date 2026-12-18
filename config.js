@@ -8,7 +8,7 @@ export const LICENCE_PUBLIC_KEY = '';
 
 // Numéro WhatsApp du vendeur au format international sans « + » (ex. '221770000000').
 // Laissé vide, l'écran des offres indique simplement de contacter le vendeur.
-export const SALES_WHATSAPP = '';
+export const SALES_WHATSAPP = '221776831648';
 
 // Marché visé :
 //  'senegal'       → français par défaut, prix en FCFA uniquement, paiement Wave / Orange Money / Free Money ;

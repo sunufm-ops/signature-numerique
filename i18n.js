@@ -307,6 +307,7 @@ const EN = {
   'Nom enregistré ✔': 'Name saved ✔',
   "Vous avez utilisé vos {n} documents gratuits de ce mois-ci. Passez à l'offre Pro pour signer sans limite.":
     "You have used your {n} free documents this month. Upgrade to Pro to sign without limits.",
+  "Bonjour, je souhaite l'offre {plan} ({period}) de Signature Numérique.": 'Hello, I would like the {plan} plan ({period}) of Digital Signature.',
   'Bonjour, je souhaite l\'offre {plan} ({period}) de Signature Numérique. Région : {region}.':
     'Hello, I would like the {plan} plan ({period}) of Digital Signature. Region: {region}.',
   'mensuelle': 'monthly',

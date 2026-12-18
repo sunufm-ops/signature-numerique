@@ -164,9 +164,10 @@ export async function openPlans(reason) {
     const url = region.checkout?.[key]?.[period];
     if (url) return url;
     if (!SALES_WHATSAPP) return '';
-    return waLink(t("Bonjour, je souhaite l'offre {plan} ({period}) de Signature Numérique. Région : {region}.", {
-      plan: planLabel(key), period: t(period === 'm' ? 'mensuelle' : 'annuelle'), region: t(region.label),
-    }));
+    const vars = { plan: planLabel(key), period: t(period === 'm' ? 'mensuelle' : 'annuelle'), region: t(region.label) };
+    return waLink(MARKET === 'senegal'
+      ? t("Bonjour, je souhaite l'offre {plan} ({period}) de Signature Numérique.", vars)
+      : t("Bonjour, je souhaite l'offre {plan} ({period}) de Signature Numérique. Région : {region}.", vars));
   };
   const canBuy = (key) => key !== 'gratuit' && buyLink(key, 'm');
   const card = (key) => {
