@@ -1,6 +1,6 @@
 // Écrans liés à l'offre : badge, bloc « Mon offre », fenêtre des offres, activation par lien.
 import { meta } from './db.js';
-import { PLANS, REGIONS, SALES_WHATSAPP, FREE_DOCS_PER_MONTH } from './config.js';
+import { PLANS, REGIONS, SALES_WHATSAPP, FREE_DOCS_PER_MONTH, MARKET } from './config.js';
 import { getLicence, currentPlan, activate, deactivate, freeUsage, licencesConfigured } from './licence.js';
 import { t, locale } from './i18n.js';
 
@@ -53,6 +53,7 @@ export function detectRegion() {
 }
 
 export function currentRegion() {
+  if (MARKET === 'senegal') return 'afrique-fcfa';
   try {
     const r = localStorage.getItem('region');
     if (r && REGIONS[r]) return r;
@@ -192,6 +193,8 @@ export async function openPlans(reason) {
     ? t("Contactez votre revendeur pour payer et recevoir un code d'activation.")
     : online
       ? t("Paiement sécurisé en ligne. Vous recevez ensuite votre code d'activation par e-mail.")
+      : MARKET === 'senegal'
+        ? t("Paiement par Wave, Orange Money ou Free Money. Vous recevez ensuite un code d'activation par WhatsApp.")
       : region.pay === 'mobile'
         ? t("Paiement par Mobile Money (Wave, Orange Money, MTN…). Vous recevez ensuite un code d'activation par WhatsApp.")
         : t("Écrivez-nous sur WhatsApp pour payer. Vous recevez ensuite un code d'activation.");
@@ -200,7 +203,7 @@ export async function openPlans(reason) {
   $('#plans-body').innerHTML = `
     <h2>${t('Nos offres')}</h2>
     ${msg}
-    <label class="region-select">${t('Région de facturation')}
+    <label class="region-select ${MARKET === 'senegal' ? 'hidden' : ''}">${t('Région de facturation')}
       <select id="region-select">${options}</select>
     </label>
     <div class="plan-grid">${card('gratuit')}${card('pro')}${card('entreprise')}</div>

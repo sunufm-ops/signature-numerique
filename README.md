@@ -47,7 +47,12 @@ rien n'est envoyé sur un serveur.
 
 Les prix et le numéro WhatsApp du vendeur se règlent dans `config.js`.
 
-**Prix par région** (`REGIONS` dans `config.js`). La région est devinée à partir du fuseau horaire de l'appareil,
+**Version Sénégal / internationale** : `MARKET` dans `config.js`. Par défaut `'senegal'` : application en français,
+prix en FCFA uniquement, paiement Wave / Orange Money / Free Money avec code envoyé par WhatsApp. L'anglais reste
+disponible dans Paramètres. Passer `MARKET` à `'international'` active la langue du téléphone et les prix par région
+ci-dessous.
+
+**Prix par région** (version internationale) (`REGIONS` dans `config.js`). La région est devinée à partir du fuseau horaire de l'appareil,
 sans connexion, et le client peut la changer dans la fenêtre des offres :
 
 | Région | Pro (mois / an) | Entreprise (mois / an) | Paiement |

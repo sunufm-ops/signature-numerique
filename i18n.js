@@ -1,3 +1,4 @@
+import { MARKET } from './config.js';
 // Traductions de l'interface. Le texte français sert de clé : t('Fermer') → 'Close' en anglais.
 // Pour ajouter une langue : ajouter un dictionnaire dans DICTS et une entrée dans LANGS.
 
@@ -10,6 +11,7 @@ function detectLang() {
     const saved = localStorage.getItem('lang');
     if (saved && LANGS[saved]) return saved;
   } catch { /* stockage indisponible */ }
+  if (MARKET === 'senegal') return 'fr'; // version Sénégal : français par défaut (l'anglais reste au choix)
   const prefs = navigator.languages?.length ? navigator.languages : [navigator.language || 'fr'];
   for (const l of prefs) {
     const base = String(l).toLowerCase().slice(0, 2);
@@ -336,6 +338,8 @@ const EN = {
   'Reste du monde': 'Rest of the world',
   'Paiement par Mobile Money (Wave, Orange Money, MTN…). Vous recevez ensuite un code d\'activation par WhatsApp.':
     "Payment by Mobile Money (Wave, Orange Money, MTN…). You then receive an activation code via WhatsApp.",
+  "Paiement par Wave, Orange Money ou Free Money. Vous recevez ensuite un code d'activation par WhatsApp.":
+    'Payment by Wave, Orange Money or Free Money. You then receive an activation code via WhatsApp.',
   "Paiement sécurisé en ligne. Vous recevez ensuite votre code d'activation par e-mail.":
     'Secure online payment. You then receive your activation code by e-mail.',
   "Écrivez-nous sur WhatsApp pour payer. Vous recevez ensuite un code d'activation.":

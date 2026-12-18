@@ -10,6 +10,11 @@ export const LICENCE_PUBLIC_KEY = '';
 // Laissé vide, l'écran des offres indique simplement de contacter le vendeur.
 export const SALES_WHATSAPP = '';
 
+// Marché visé :
+//  'senegal'       → français par défaut, prix en FCFA uniquement, paiement Wave / Orange Money / Free Money ;
+//  'international' → langue du téléphone, prix selon la région (choix de la région dans la fenêtre des offres).
+export const MARKET = 'senegal';
+
 export const FREE_DOCS_PER_MONTH = 3;
 
 // Offres. Les textes sont en français et traduits à l'affichage (i18n.js).
