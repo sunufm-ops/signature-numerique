@@ -2,6 +2,7 @@ import * as pdfjsLib from './vendor/pdf.min.mjs';
 import { db, docs, meta, uid } from './db.js';
 import { APP_VERSION } from './config.js';
 import { initSecurity, requestPersist, refreshBackupBanner } from './security.js';
+import { countVisit, countEvent, statsConfigured, statsEnabled, setStatsEnabled } from './stats.js';
 import { t as tr, tMaybe, locale, applyI18n, LANGS, lang, setLang, isPlural } from './i18n.js';
 
 applyI18n();
@@ -443,6 +444,7 @@ $('#btn-sig-save').onclick = async () => {
   await loadSignatures();
   sigDialog.close();
   toast(tr('Signature enregistrée ✔'));
+  countEvent('signature-creee');
   if (sigDialogOnSave) sigDialogOnSave(sig);
 };
 
@@ -494,6 +496,7 @@ async function openPdfFile(file) {
   }
   await persistCurrent({ original: true });
   requestPersist();
+  countEvent('document-ouvert');
 }
 
 async function loadIntoEditor(doc) {
@@ -959,6 +962,7 @@ async function finalizeCurrent() {
   current.status = 'signed';
   const n = current.items.filter((i) => i.kind === 'image').length;
   const nt = current.items.length - n;
+  countEvent('document-signe');
   addEvent(current, 'sign', `Signé (${n} signature${n > 1 ? 's' : ''}, ${nt} texte${nt > 1 ? 's' : ''})`, { sig: n, txt: nt });
   await persistCurrent({ signed: true });
   return blob;
@@ -991,7 +995,7 @@ $('#btn-share').onclick = async () => {
     const blob = await finalizeCurrent();
     if (!blob) return;
     const res = await shareBlob(blob, signedName(current), current.name);
-    if (res === 'shared') addEvent(current, 'share', 'Partagé');
+    if (res === 'shared') { addEvent(current, 'share', 'Partagé'); countEvent('partage'); }
     if (res === 'downloaded') addEvent(current, 'export', 'Exporté (téléchargement)');
     await persistCurrent();
   } catch (e) {
@@ -1174,7 +1178,7 @@ async function openDocDetail(id) {
   act('share', async () => {
     try {
       const res = await shareBlob(d.signedBlob, signedName(d), d.name);
-      if (res === 'shared') addEvent(d, 'share', 'Partagé');
+      if (res === 'shared') { addEvent(d, 'share', 'Partagé'); countEvent('partage'); }
       if (res === 'downloaded') addEvent(d, 'export', 'Exporté (téléchargement)');
       await saveDoc(d);
     } catch (e) {
@@ -1230,6 +1234,16 @@ $('#profile-name').addEventListener('change', async (e) => {
   await meta.set('profile', { name: e.target.value.trim() });
   toast(tr('Nom enregistré ✔'));
 });
+
+// --- Statistiques anonymes -----------------------------------------------------------
+$('#stats-block').classList.toggle('hidden', !statsConfigured());
+$('#stats-toggle').checked = statsEnabled();
+$('#stats-toggle').addEventListener('change', (e) => {
+  setStatsEnabled(e.target.checked);
+  toast(tr(e.target.checked ? 'Statistiques anonymes activées.' : 'Statistiques anonymes désactivées.'));
+});
+window.addEventListener('appinstalled', () => countEvent('installation'));
+countVisit();
 
 initSecurity({
   toast,

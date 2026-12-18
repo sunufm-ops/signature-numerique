@@ -119,6 +119,12 @@ const EN = {
   'Enregistrer': 'Save',
   '🌐 Langue': '🌐 Language',
   'Nom enregistré ✔': 'Name saved ✔',
+  '📊 Statistiques anonymes': '📊 Anonymous statistics',
+  "Aider à améliorer l'application": 'Help improve the app',
+  "Seuls des compteurs anonymes sont envoyés (ouverture de l'application, document signé, partage…), sans cookie. Jamais vos documents, vos signatures, les noms de fichiers ni votre nom.":
+    'Only anonymous counters are sent (app opened, document signed, shared…), without cookies. Never your documents, your signatures, file names or your name.',
+  'Statistiques anonymes activées.': 'Anonymous statistics enabled.',
+  'Statistiques anonymes désactivées.': 'Anonymous statistics disabled.',
   'Language': 'Language',
   'Langue de l’application et des PDF signés (journal de preuve).': 'Language of the app and of signed PDFs (proof log).',
 

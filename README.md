@@ -48,6 +48,17 @@ La commercialisation viendra plus tard, une fois l'usage établi. L'ancien syst�
 (codes d'activation signés, prix par région, page vendeur) est conservé dans l'historique Git, au commit `aa0dc82`
 et suivants jusqu'à `765b110`, pour pouvoir le réutiliser.
 
+## Statistiques anonymes
+
+Pour mesurer l'usage sans rien collecter de personnel, l'application peut envoyer des **compteurs anonymes** à
+[GoatCounter](https://www.goatcounter.com) : une visite par jour et par appareil (`/app` ou `/app-installee`) et des
+événements (`document-ouvert`, `document-signe`, `partage`, `signature-creee`, `installation`). Jamais de document,
+de signature, de nom de fichier ni de nom de personne ; pas de cookie ni de script externe (simple image de 1 pixel).
+
+Mise en route : créer un compte gratuit sur goatcounter.com, choisir un code (ex. `signaturenumerique`), puis le
+mettre dans `config.js` (`STATS_GOATCOUNTER`). Sans code, rien n'est envoyé et le réglage n'apparaît pas.
+L'utilisateur peut couper les statistiques dans **Paramètres → Statistiques anonymes**.
+
 ## Langues
 
 L'application est en **français** et en **anglais**. Elle démarre en français (réglage `DEFAULT_LANG` de
@@ -76,7 +87,8 @@ puis ouvrir http://localhost:8080. Pour l'utiliser sur un téléphone, publiez l
 | `db.js` | Stockage local (IndexedDB), chiffrement transparent, sauvegarde / restauration |
 | `crypto.js` | Primitives de chiffrement (Web Crypto) |
 | `security.js` | Code PIN, écran de verrouillage, verrouillage automatique, écran Paramètres |
-| `config.js` | Version, langue par défaut |
+| `config.js` | Version, langue par défaut, code du compteur anonyme |
+| `stats.js` | Compteur anonyme d'utilisation (GoatCounter), désactivable |
 | `i18n.js` | Traductions (français, anglais) et formats de date selon la langue |
 | `sw.js`, `manifest.webmanifest` | PWA : installation et fonctionnement hors connexion |
 | `vendor/` | [PDF.js](https://mozilla.github.io/pdf.js/) 4.10 (affichage) et [pdf-lib](https://pdf-lib.js.org/) 1.17 (écriture du PDF) |
