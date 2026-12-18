@@ -4,6 +4,9 @@ import { canSign, recordSign, currentPlan, getLicence } from './licence.js';
 import { initOffer, openPlans, refreshOffer } from './offer.js';
 import { APP_VERSION } from './config.js';
 import { initSecurity, requestPersist, refreshBackupBanner } from './security.js';
+import { t as tr, tMaybe, locale, applyI18n, LANGS, lang, setLang, isPlural } from './i18n.js';
+
+applyI18n();
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 const { PDFDocument, StandardFonts, rgb, degrees } = window.PDFLib;
@@ -29,8 +32,8 @@ function toast(msg, ms = 2600, action = null) {
   toast._t = setTimeout(() => t.classList.remove('show'), ms);
 }
 
-const fmtDate = (ts) => new Date(ts).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
-const fmtSize = (n) => (n < 1024 * 1024 ? `${Math.round(n / 1024)} Ko` : `${(n / 1024 / 1024).toFixed(1)} Mo`);
+const fmtDate = (ts) => new Date(ts).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
+const fmtSize = (n) => (n < 1024 * 1024 ? `${Math.round(n / 1024)} ${tr('Ko')}` : `${(n / 1024 / 1024).toLocaleString(locale(), { maximumFractionDigits: 1 })} ${tr('Mo')}`);
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const baseName = (name) => name.replace(/\.pdf$/i, '');
 // Les polices standard du PDF ne savent écrire que l'alphabet latin (WinAnsi) : on remplace le reste.
@@ -65,7 +68,7 @@ async function shareBlob(blob, filename, title) {
     }
   }
   downloadBlob(blob, filename);
-  toast("Partage direct non disponible sur cet appareil : le fichier a été téléchargé.", 4000);
+  toast(tr('Partage direct non disponible sur cet appareil : le fichier a été téléchargé.'), 4000);
   return 'downloaded';
 }
 
@@ -130,7 +133,7 @@ function renderPalette() {
   const pal = $('#sig-palette');
   pal.innerHTML = '';
   if (!signatures.length) {
-    pal.innerHTML = '<div class="empty">Aucune signature. Créez-en une ci-dessous.</div>';
+    pal.innerHTML = `<div class="empty">${tr('Aucune signature. Créez-en une ci-dessous.')}</div>`;
     return;
   }
   for (const s of signatures) {
@@ -147,7 +150,7 @@ function renderSignatureList() {
   const list = $('#sig-list');
   list.innerHTML = '';
   if (!signatures.length) {
-    list.innerHTML = '<div class="empty-state" style="grid-column:1/-1">Vous n\'avez pas encore de signature.<br/>Cliquez sur « Nouvelle signature » pour en créer une.</div>';
+    list.innerHTML = `<div class="empty-state" style="grid-column:1/-1">${tr("Vous n'avez pas encore de signature.")}<br/>${tr('Cliquez sur « Nouvelle signature » pour en créer une.')}</div>`;
     return;
   }
   for (const s of signatures) {
@@ -157,15 +160,15 @@ function renderSignatureList() {
       <div class="img"><img src="${s.dataUrl}" alt="" /></div>
       <div class="meta"><span><strong>${escapeHtml(s.name)}</strong><br/><span class="muted">${fmtDate(s.createdAt)}</span></span></div>
       <div class="row-btns">
-        <button class="btn ghost small" data-act="dl">Télécharger PNG</button>
-        <button class="btn danger small" data-act="del">Supprimer</button>
+        <button class="btn ghost small" data-act="dl">${tr('Télécharger PNG')}</button>
+        <button class="btn danger small" data-act="del">${tr('Supprimer')}</button>
       </div>`;
     card.querySelector('[data-act="del"]').onclick = async () => {
-      if (!confirm(`Supprimer la signature « ${s.name} » ?`)) return;
+      if (!confirm(tr('Supprimer la signature « {name} » ?', { name: s.name }))) return;
       await db.del('signatures', s.id);
       await loadSignatures();
       renderSignatureList();
-      toast('Signature supprimée');
+      toast(tr('Signature supprimée'));
     };
     card.querySelector('[data-act="dl"]').onclick = async () => {
       const blob = await (await fetch(s.dataUrl)).blob();
@@ -280,7 +283,7 @@ function textCanvas(text, fontIdx) {
 
 function renderFontChoices() {
   const wrap = $('#font-choices');
-  const text = $('#type-input').value.trim() || 'Votre signature';
+  const text = $('#type-input').value.trim() || tr('Votre signature');
   wrap.innerHTML = '';
   SIG_FONTS.forEach((_, i) => {
     const b = document.createElement('button');
@@ -388,7 +391,7 @@ $('#img-input').addEventListener('change', async () => {
     importedImage = await loadImage(url);
   } catch {
     importedImage = null;
-    return toast('Format d\'image non pris en charge. Utilisez une photo JPG ou PNG.', 4000);
+    return toast(tr("Format d'image non pris en charge. Utilisez une photo JPG ou PNG."), 4000);
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -417,18 +420,18 @@ $('#btn-sig-cancel').onclick = () => sigDialog.close();
 $('#btn-sig-save').onclick = async () => {
   let src = null;
   if (sigMode === 'draw') {
-    if (!padDrawn) return toast('Dessinez votre signature dans le cadre.');
+    if (!padDrawn) return toast(tr('Dessinez votre signature dans le cadre.'));
     src = pad;
   } else if (sigMode === 'type') {
     const t = $('#type-input').value.trim();
-    if (!t) return toast('Écrivez votre nom.');
+    if (!t) return toast(tr('Écrivez votre nom.'));
     src = textCanvas(t, typedFont);
   } else {
-    if (!importedCanvas) return toast('Importez une image.');
+    if (!importedCanvas) return toast(tr('Importez une image.'));
     src = importedCanvas;
   }
   const trimmed = trimCanvas(src);
-  if (!trimmed) return toast('La signature est vide.');
+  if (!trimmed) return toast(tr('La signature est vide.'));
   const name = $('#sig-name').value.trim() || `Signature ${signatures.length + 1}`;
   const sig = {
     id: uid(),
@@ -441,7 +444,7 @@ $('#btn-sig-save').onclick = async () => {
   await db.put('signatures', sig);
   await loadSignatures();
   sigDialog.close();
-  toast('Signature enregistrée ✔');
+  toast(tr('Signature enregistrée ✔'));
   if (sigDialogOnSave) sigDialogOnSave(sig);
 };
 
@@ -469,7 +472,7 @@ function textWidthPt(text, size) {
 async function openPdfFile(file) {
   if (!file) return;
   if (file.type && file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) {
-    return toast('Ce fichier n\'est pas un PDF.');
+    return toast(tr("Ce fichier n'est pas un PDF."));
   }
   const blob = new Blob([await file.arrayBuffer()], { type: 'application/pdf' });
   const doc = {
@@ -489,7 +492,7 @@ async function openPdfFile(file) {
     await loadIntoEditor(doc);
   } catch (e) {
     console.error(e);
-    return toast('Impossible de lire ce PDF (fichier protégé ou endommagé ?).', 4000);
+    return toast(tr('Impossible de lire ce PDF (fichier protégé ou endommagé ?).'), 4000);
   }
   await persistCurrent({ original: true });
   requestPersist();
@@ -531,7 +534,7 @@ async function loadIntoEditor(doc) {
     pageEl.appendChild(canvas);
     const num = document.createElement('div');
     num.className = 'page-num';
-    num.textContent = `Page ${i} / ${pdfjsDoc.numPages}`;
+    num.textContent = tr('Page {i} / {n}', { i, n: pdfjsDoc.numPages });
     pageEl.appendChild(num);
     pagesEl.appendChild(pageEl);
 
@@ -574,7 +577,7 @@ $('#btn-close').onclick = async () => { await persistCurrent(); closeEditor(); }
 // --- Placement -------------------------------------------------------------
 function startPlacing(spec, chip) {
   if (!current) {
-    toast('Ouvrez d\'abord un document PDF.');
+    toast(tr("Ouvrez d'abord un document PDF."));
     showView('sign');
     return;
   }
@@ -593,11 +596,11 @@ $('#btn-cancel-place').onclick = cancelPlacing;
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cancelPlacing(); });
 
 $('#btn-add-date').onclick = () => {
-  const d = new Date().toLocaleDateString('fr-FR');
+  const d = new Date().toLocaleDateString(locale());
   startPlacing({ kind: 'text', text: d });
 };
 $('#btn-add-text').onclick = () => {
-  const t = prompt('Texte à ajouter (nom, mention « Lu et approuvé », lieu…) :', 'Lu et approuvé');
+  const t = prompt(tr('Texte à ajouter (nom, mention « Lu et approuvé », lieu…) :'), tr('Lu et approuvé'));
   if (t && t.trim()) startPlacing({ kind: 'text', text: t.trim() });
 };
 
@@ -655,10 +658,10 @@ function renderItem(it, activate = false) {
   if (it.kind === 'image') {
     el.innerHTML = `<img src="${it.src}" alt="" />`;
   } else {
-    el.innerHTML = `<div class="txt"></div><button class="edit" title="Modifier">✎</button>`;
+    el.innerHTML = `<div class="txt"></div><button class="edit" title="${tr('Modifier')}">✎</button>`;
     el.querySelector('.txt').textContent = it.text;
   }
-  el.insertAdjacentHTML('beforeend', '<button class="del" title="Supprimer">✕</button><div class="resize" title="Redimensionner">⤡</div>');
+  el.insertAdjacentHTML('beforeend', `<button class="del" title="${tr('Supprimer')}">✕</button><div class="resize" title="${tr('Redimensionner')}">⤡</div>`);
   pg.el.appendChild(el);
   layoutItem(it, el);
 
@@ -672,7 +675,7 @@ function renderItem(it, activate = false) {
   if (edit) {
     edit.addEventListener('pointerdown', (e) => e.stopPropagation());
     edit.addEventListener('click', () => {
-      const t = prompt('Modifier le texte :', it.text);
+      const t = prompt(tr('Modifier le texte :'), it.text);
       if (!t || !t.trim()) return;
       it.text = t.trim();
       it.w = textWidthPt(it.text, it.size) + 4;
@@ -772,9 +775,20 @@ async function persistCurrent(files = {}) {
   await docs.save(current, files);
 }
 
-function addEvent(doc, type, label) {
+function addEvent(doc, type, label, extra = {}) {
   doc.events = doc.events || [];
-  doc.events.push({ type, at: Date.now(), label });
+  doc.events.push({ type, at: Date.now(), label, ...extra });
+}
+
+/** Libellé d'un événement dans la langue de l'application (les anciens libellés restent tels quels). */
+function eventLabel(e) {
+  if (e.type === 'sign' && e.sig != null) {
+    return tr('Signé ({sig}, {txt})', {
+      sig: tr(isPlural(e.sig) ? '{n} signatures' : '{n} signature', { n: e.sig }),
+      txt: tr(isPlural(e.txt) ? '{n} textes' : '{n} texte', { n: e.txt }),
+    });
+  }
+  return tMaybe(e.label);
 }
 
 // --- Export : génération du PDF signé --------------------------------------
@@ -803,8 +817,8 @@ async function addProofPage(pdf, doc, opts, font, bold) {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
   const elements = doc.items.map((it) => ({
     page: it.page + 1,
-    type: it.kind === 'image' ? 'signature' : 'texte',
-    contenu: it.kind === 'image' ? (it.label || 'Signature') : it.text,
+    type: tr(it.kind === 'image' ? 'signature' : 'texte'),
+    contenu: it.kind === 'image' ? (it.label || tr('Signature')) : it.text,
   }));
   const journal = {
     application: `Signature Numérique ${APP_VERSION}`,
@@ -816,9 +830,10 @@ async function addProofPage(pdf, doc, opts, font, bold) {
     signataire: opts.signer || null,
     licence: opts.licenceId || null,
     elements,
-    historique: (doc.events || []).map((e) => ({ date: new Date(e.at).toISOString(), evenement: e.label })),
+    historique: (doc.events || []).map((e) => ({ date: new Date(e.at).toISOString(), evenement: eventLabel(e) })),
     appareil: navigator.userAgent,
-    nature: 'Signature électronique simple apposée sur l\'appareil du signataire, sans transmission du document à un tiers.',
+    langue: lang,
+    nature: tr("Signature électronique simple apposée sur l'appareil du signataire, sans transmission du document à un tiers."),
   };
 
   const page = pdf.addPage([595.28, 841.89]);
@@ -852,36 +867,36 @@ async function addProofPage(pdf, doc, opts, font, bold) {
   const section = (title) => { y -= 8; write(title, { f: bold, size: 11.5, color: blue, gap: 6 }); };
 
   page.drawRectangle({ x: 0, y: 841.89 - 8, width: 595.28, height: 8, color: blue });
-  write('Journal de preuve de signature', { f: bold, size: 18, gap: 8 });
-  write(`Établi par Signature Numérique ${APP_VERSION} le ${when.toLocaleString('fr-FR')} (${tz}).`, { size: 9.5, color: grey, gap: 10 });
+  write(tr('Journal de preuve de signature'), { f: bold, size: 18, gap: 8 });
+  write(tr('Établi par Signature Numérique {v} le {date} ({tz}).', { v: APP_VERSION, date: when.toLocaleString(locale()), tz }), { size: 9.5, color: grey, gap: 10 });
 
-  section('Document');
-  write(`Nom : ${doc.name}`);
-  write(`Nombre de pages : ${doc.pageCount || '?'} (hors présente page)`);
-  write('Empreinte SHA-256 du document original :');
+  section(tr('Document'));
+  write(tr('Nom : {name}', { name: doc.name }));
+  write(tr('Nombre de pages : {n} (hors présente page)', { n: doc.pageCount || '?' }));
+  write(tr('Empreinte SHA-256 du document original :'));
   write(opts.originalHash, { size: 8.5, color: grey });
 
-  section('Signature');
-  write(`Date et heure : ${when.toLocaleString('fr-FR')} · ${when.toISOString()} (UTC)`);
-  write(`Signataire déclaré : ${opts.signer || 'non renseigné'}`);
-  if (opts.licenceId) write(`Licence : ${opts.licenceId}`);
-  write(`Appareil : ${navigator.userAgent}`, { size: 8.5, color: grey });
+  section(tr('Signature'));
+  write(tr('Date et heure : {date} · {iso} (UTC)', { date: when.toLocaleString(locale()), iso: when.toISOString() }));
+  write(tr('Signataire déclaré : {name}', { name: opts.signer || tr('non renseigné') }));
+  if (opts.licenceId) write(tr('Licence : {id}', { id: opts.licenceId }));
+  write(tr('Appareil : {ua}', { ua: navigator.userAgent }), { size: 8.5, color: grey });
 
-  section(`Éléments apposés (${elements.length})`);
-  if (!elements.length) write('Aucun élément.');
-  for (const e of elements) write(`• Page ${e.page} : ${e.type} « ${e.contenu} »`);
+  section(tr('Éléments apposés ({n})', { n: elements.length }));
+  if (!elements.length) write(tr('Aucun élément.'));
+  for (const e of elements) write(tr('• Page {page} : {type} « {content} »', { page: e.page, type: e.type, content: e.contenu }));
 
-  section('Historique du document');
-  for (const e of (doc.events || []).slice(-12)) write(`• ${new Date(e.at).toLocaleString('fr-FR')} : ${e.label}`);
+  section(tr('Historique du document'));
+  for (const e of (doc.events || []).slice(-12)) write(`• ${new Date(e.at).toLocaleString(locale())} : ${eventLabel(e)}`);
 
-  section('Nature de la signature');
-  write('Signature électronique simple, apposée sur l\'appareil du signataire. Le document n\'a été transmis à aucun serveur. '
-    + 'L\'empreinte SHA-256 du fichier signé final est conservée dans l\'historique de l\'application du signataire ; '
-    + 'toute modification ultérieure du fichier change cette empreinte. Le détail de ce journal est joint au PDF (journal-de-preuve.json).', { size: 9.5, color: grey });
+  section(tr('Nature de la signature'));
+  write(tr("Signature électronique simple, apposée sur l'appareil du signataire. Le document n'a été transmis à aucun serveur. "
+    + "L'empreinte SHA-256 du fichier signé final est conservée dans l'historique de l'application du signataire ; "
+    + 'toute modification ultérieure du fichier change cette empreinte. Le détail de ce journal est joint au PDF (journal-de-preuve.json).'), { size: 9.5, color: grey });
 
   await pdf.attach(new TextEncoder().encode(JSON.stringify(journal, null, 2)), 'journal-de-preuve.json', {
     mimeType: 'application/json',
-    description: 'Journal de preuve de signature',
+    description: pdfSafe(tr('Journal de preuve de signature')),
     creationDate: when,
     modificationDate: when,
   });
@@ -919,7 +934,7 @@ async function buildSignedPdf(doc, opts = {}) {
 
   // Offre gratuite : mention discrète en bas des pages signées
   if (opts.plan === 'gratuit') {
-    const label = 'Signé avec Signature Numérique';
+    const label = pdfSafe(tr('Signé avec Signature Numérique'));
     const size = 7;
     const tw = font.widthOfTextAtSize(label, size);
     for (const idx of signedPages) {
@@ -937,7 +952,7 @@ async function buildSignedPdf(doc, opts = {}) {
   pdf.setModificationDate(now);
   pdf.setProducer(`Signature Numérique ${APP_VERSION}`);
   if (opts.signer) pdf.setAuthor(pdfSafe(opts.signer));
-  pdf.setSubject(`Document signé le ${now.toLocaleString('fr-FR')}`);
+  pdf.setSubject(pdfSafe(tr('Document signé le {date}', { date: now.toLocaleString(locale()) })));
   const bytes = await pdf.save();
   return new Blob([bytes], { type: 'application/pdf' });
 }
@@ -949,7 +964,7 @@ async function finalizeCurrent() {
     return null;
   }
   if (!current.items.length) {
-    if (!confirm('Aucune signature n\'a été placée. Exporter quand même ?')) return null;
+    if (!confirm(tr("Aucune signature n'a été placée. Exporter quand même ?"))) return null;
   }
   const plan = await currentPlan();
   const lic = await getLicence();
@@ -969,7 +984,8 @@ async function finalizeCurrent() {
   current.signedAt = signedAt;
   current.status = 'signed';
   const n = current.items.filter((i) => i.kind === 'image').length;
-  addEvent(current, 'sign', `Signé (${n} signature${n > 1 ? 's' : ''}, ${current.items.length - n} texte${current.items.length - n > 1 ? 's' : ''})`);
+  const nt = current.items.length - n;
+  addEvent(current, 'sign', `Signé (${n} signature${n > 1 ? 's' : ''}, ${nt} texte${nt > 1 ? 's' : ''})`, { sig: n, txt: nt });
   await persistCurrent({ signed: true });
   return blob;
 }
@@ -985,10 +1001,10 @@ $('#btn-export').onclick = async () => {
     downloadBlob(blob, signedName(current));
     addEvent(current, 'export', 'Exporté (téléchargement)');
     await persistCurrent();
-    toast('PDF signé exporté ✔');
+    toast(tr('PDF signé exporté ✔'));
   } catch (e) {
     console.error(e);
-    toast('Erreur lors de la génération du PDF.', 4000);
+    toast(tr('Erreur lors de la génération du PDF.'), 4000);
   } finally {
     btn.disabled = false;
   }
@@ -1006,7 +1022,7 @@ $('#btn-share').onclick = async () => {
     await persistCurrent();
   } catch (e) {
     console.error(e);
-    toast('Le partage a échoué.', 4000);
+    toast(tr('Le partage a échoué.'), 4000);
   } finally {
     btn.disabled = false;
   }
@@ -1023,7 +1039,7 @@ async function renderHistory() {
   if (q) items = items.filter((d) => d.name.toLowerCase().includes(q));
   list.innerHTML = '';
   if (!items.length) {
-    list.innerHTML = `<div class="empty-state">${q ? 'Aucun résultat.' : 'Aucun document pour le moment.<br/>Les PDF que vous ouvrez et signez apparaîtront ici.'}</div>`;
+    list.innerHTML = `<div class="empty-state">${q ? tr('Aucun résultat.') : `${tr('Aucun document pour le moment.')}<br/>${tr('Les PDF que vous ouvrez et signez apparaîtront ici.')}`}</div>`;
     return;
   }
   for (const d of items) {
@@ -1034,15 +1050,15 @@ async function renderHistory() {
       ${d.thumb ? `<img class="doc-thumb" src="${d.thumb}" alt="" />` : '<div class="doc-thumb doc-thumb-empty">PDF</div>'}
       <div>
         <div class="doc-title">${escapeHtml(d.name)}</div>
-        <div class="doc-sub">${d.pageCount || '?'} page(s) · ${fmtSize(d.size)} · modifié le ${fmtDate(d.updatedAt)}</div>
+        <div class="doc-sub">${tr('{n} page(s) · {size} · modifié le {date}', { n: d.pageCount || '?', size: fmtSize(d.size), date: fmtDate(d.updatedAt) })}</div>
       </div>
-      <span class="badge ${signed ? 'signed' : 'draft'}">${signed ? 'Signé' : 'Brouillon'}</span>`;
+      <span class="badge ${signed ? 'signed' : 'draft'}">${tr(signed ? 'Signé' : 'Brouillon')}</span>`;
     row.onclick = () => openDocDetail(d.id);
 
     // Ligne glissable : glisser vers la gauche fait apparaître « Supprimer »
     const wrap = document.createElement('div');
     wrap.className = 'swipe';
-    wrap.innerHTML = '<button class="swipe-del" aria-label="Supprimer">🗑️<span>Supprimer</span></button>';
+    wrap.innerHTML = `<button class="swipe-del" aria-label="${tr('Supprimer')}">🗑️<span>${tr('Supprimer')}</span></button>`;
     wrap.appendChild(row);
     wrap.querySelector('.swipe-del').onclick = () => deleteDocFromHistory(d, wrap);
     enableSwipe(wrap, row);
@@ -1125,12 +1141,12 @@ async function deleteDocFromHistory(d, wrap) {
   wrap.classList.add('removing');
   requestAnimationFrame(() => { wrap.style.height = '0px'; });
   setTimeout(renderHistory, 260);
-  toast(`« ${d.name} » supprimé`, 5000, {
-    label: 'Annuler',
+  toast(tr('« {name} » supprimé', { name: d.name }), 5000, {
+    label: tr('Annuler'),
     onClick: async () => {
       if (full) await docs.save(full, { original: true, signed: true });
       renderHistory();
-      toast('Document restauré');
+      toast(tr('Document restauré'));
     },
   });
 }
@@ -1147,19 +1163,19 @@ async function openDocDetail(id) {
     <h2 style="word-break:break-word">${escapeHtml(d.name)}</h2>
     ${d.thumb ? `<img class="doc-detail-preview" src="${d.thumb}" alt="" />` : ''}
     <div class="muted">
-      ${d.pageCount || '?'} page(s) · original ${fmtSize(d.size)}<br/>
-      Importé le ${fmtDate(d.createdAt)}${signed ? `<br/>Signé le ${fmtDate(d.signedAt)}` : ''}
-      ${d.signedHash ? `<br/><span title="Empreinte SHA-256 du PDF signé, pour vérifier qu'il n'a pas été modifié">Empreinte : <code style="font-size:.72rem;word-break:break-all">${d.signedHash}</code></span>` : ''}
+      ${tr('{n} page(s) · original {size}', { n: d.pageCount || '?', size: fmtSize(d.size) })}<br/>
+      ${tr('Importé le {date}', { date: fmtDate(d.createdAt) })}${signed ? `<br/>${tr('Signé le {date}', { date: fmtDate(d.signedAt) })}` : ''}
+      ${d.signedHash ? `<br/><span title="${tr("Empreinte SHA-256 du PDF signé, pour vérifier qu'il n'a pas été modifié")}">${tr('Empreinte :')} <code style="font-size:.72rem;word-break:break-all">${d.signedHash}</code></span>` : ''}
     </div>
-    <h3 style="margin:4px 0 0">Historique</h3>
-    <ul class="timeline">${events.map((e) => `<li>${escapeHtml(e.label)}<time>${fmtDate(e.at)}</time></li>`).join('')}</ul>
+    <h3 style="margin:4px 0 0">${tr('Historique')}</h3>
+    <ul class="timeline">${events.map((e) => `<li>${escapeHtml(eventLabel(e))}<time>${fmtDate(e.at)}</time></li>`).join('')}</ul>
     <div class="detail-actions">
-      <button class="btn primary" data-act="open">✍️ ${signed ? 'Modifier / re-signer' : 'Continuer la signature'}</button>
-      ${signed ? '<button class="btn secondary" data-act="share">📤 Partager le PDF signé</button>' : ''}
-      ${signed ? '<button class="btn ghost" data-act="dl">⬇️ Télécharger le PDF signé</button>' : ''}
-      <button class="btn ghost" data-act="orig">📄 Télécharger l'original</button>
-      <button class="btn danger" data-act="del">🗑️ Supprimer</button>
-      <button class="btn ghost" data-act="close">Fermer</button>
+      <button class="btn primary" data-act="open">✍️ ${tr(signed ? 'Modifier / re-signer' : 'Continuer la signature')}</button>
+      ${signed ? `<button class="btn secondary" data-act="share">${tr('📤 Partager le PDF signé')}</button>` : ''}
+      ${signed ? `<button class="btn ghost" data-act="dl">${tr('⬇️ Télécharger le PDF signé')}</button>` : ''}
+      <button class="btn ghost" data-act="orig">${tr("📄 Télécharger l'original")}</button>
+      <button class="btn danger" data-act="del">${tr('🗑️ Supprimer')}</button>
+      <button class="btn ghost" data-act="close">${tr('Fermer')}</button>
     </div>`;
 
   const act = (name, fn) => { const b = body.querySelector(`[data-act="${name}"]`); if (b) b.onclick = fn; };
@@ -1173,7 +1189,7 @@ async function openDocDetail(id) {
       await persistCurrent();
     } catch (e) {
       console.error(e);
-      toast('Impossible de rouvrir ce document.');
+      toast(tr('Impossible de rouvrir ce document.'));
     }
   });
   act('dl', async () => {
@@ -1188,17 +1204,17 @@ async function openDocDetail(id) {
       if (res === 'downloaded') addEvent(d, 'export', 'Exporté (téléchargement)');
       await saveDoc(d);
     } catch (e) {
-      toast('Le partage a échoué.');
+      toast(tr('Le partage a échoué.'));
     }
   });
   act('orig', () => downloadBlob(d.originalBlob, d.name));
   act('del', async () => {
-    if (!confirm(`Supprimer « ${d.name} » de l'historique ?`)) return;
+    if (!confirm(tr("Supprimer « {name} » de l'historique ?", { name: d.name }))) return;
     await docs.remove(d.id);
     if (current && current.id === d.id) closeEditor();
     docDialog.close();
     renderHistory();
-    toast('Document supprimé');
+    toast(tr('Document supprimé'));
   });
   docDialog.showModal();
 }
@@ -1219,6 +1235,14 @@ for (const dlg of [sigDialog, docDialog]) {
 // Démarrage
 // ---------------------------------------------------------------------------
 window.addEventListener('beforeunload', () => { if (current) persistCurrent(); });
+
+// --- Langue --------------------------------------------------------------------
+const langSel = $('#lang-select');
+langSel.innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${k === lang ? 'selected' : ''}>${v}</option>`).join('');
+langSel.addEventListener('change', async () => {
+  if (current) await persistCurrent();
+  setLang(langSel.value);
+});
 
 initSecurity({
   toast,

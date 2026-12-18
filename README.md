@@ -47,6 +47,27 @@ rien n'est envoyé sur un serveur.
 
 Les prix et le numéro WhatsApp du vendeur se règlent dans `config.js`.
 
+**Prix par région** (`REGIONS` dans `config.js`). La région est devinée à partir du fuseau horaire de l'appareil,
+sans connexion, et le client peut la changer dans la fenêtre des offres :
+
+| Région | Pro (mois / an) | Entreprise (mois / an) | Paiement |
+|---|---|---|---|
+| Afrique, zone FCFA | 3 000 / 30 000 FCFA | 20 000 / 200 000 FCFA | Mobile Money + code par WhatsApp |
+| Afrique, autres pays | 5 / 50 $ | 35 / 350 $ | Mobile Money + code par WhatsApp |
+| Europe | 6,99 / 59 € | 29 / 290 € | Carte bancaire |
+| Amérique du Nord | 7,99 / 69 $ | 34 / 340 $ | Carte bancaire |
+| Reste du monde | 4,99 / 45 $ | 25 / 250 $ | Carte bancaire |
+
+Pour chaque région, `checkout` peut recevoir des liens de paiement en ligne (Stripe Payment Links, Paystack, CinetPay…).
+Sans lien, les boutons d'achat ouvrent WhatsApp avec un message prérempli (offre, période, région).
+
+## Langues
+
+L'application est en **français** et en **anglais**. La langue suit celle du téléphone et se change dans
+**Paramètres → Langue**. Le PDF signé (mention gratuite, journal de preuve) est écrit dans la langue choisie.
+Les traductions sont dans `i18n.js` : le texte français sert de clé. Pour ajouter une langue, il suffit d'y ajouter
+un dictionnaire.
+
 **Journal de preuve (Pro)** : une page est ajoutée à la fin du PDF signé. Elle indique l'empreinte SHA-256 de l'original,
 la date et l'heure, le signataire, les éléments apposés et l'historique. Le même contenu est joint au PDF
 (`journal-de-preuve.json`).
@@ -84,9 +105,10 @@ puis ouvrir http://localhost:8080. Pour l'utiliser sur un téléphone, publiez l
 | `db.js` | Stockage local (IndexedDB), chiffrement transparent, sauvegarde / restauration |
 | `crypto.js` | Primitives de chiffrement (Web Crypto) |
 | `security.js` | Code PIN, écran de verrouillage, verrouillage automatique, écran Paramètres |
-| `config.js` | Prix, clé publique de licence, numéro WhatsApp du vendeur |
+| `config.js` | Offres, prix par région, clé publique de licence, numéro WhatsApp du vendeur |
 | `licence.js` | Vérification des codes, quota gratuit, horloge protégée |
-| `offer.js` | Écran des offres, bloc « Mon offre », activation par lien |
+| `offer.js` | Écran des offres, prix par région, bloc « Mon offre », activation par lien |
+| `i18n.js` | Traductions (français, anglais) et formats de date selon la langue |
 | `admin.html`, `admin.js` | Espace vendeur : clés et création des codes d'activation |
 | `sw.js`, `manifest.webmanifest` | PWA : installation et fonctionnement hors connexion |
 | `vendor/` | [PDF.js](https://mozilla.github.io/pdf.js/) 4.10 (affichage) et [pdf-lib](https://pdf-lib.js.org/) 1.17 (écriture du PDF) |

@@ -1,37 +1,92 @@
 // Écrans liés à l'offre : badge, bloc « Mon offre », fenêtre des offres, activation par lien.
 import { meta } from './db.js';
-import { PLANS, SALES_WHATSAPP, FREE_DOCS_PER_MONTH } from './config.js';
+import { PLANS, REGIONS, SALES_WHATSAPP, FREE_DOCS_PER_MONTH } from './config.js';
 import { getLicence, currentPlan, activate, deactivate, freeUsage, licencesConfigured } from './licence.js';
+import { t, locale } from './i18n.js';
 
 const $ = (sel) => document.querySelector(sel);
-const fmtDay = (ts) => new Date(ts).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+const fmtDay = (ts) => new Date(ts).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let toast = () => {};
+const planLabel = (key) => t(PLANS[key]?.label || key || '');
 
 const ERRORS = {
-  format: 'Code invalide : vérifiez qu\'il a été copié en entier.',
-  signature: 'Ce code n\'est pas valide.',
+  format: "Code invalide : vérifiez qu'il a été copié en entier.",
+  signature: "Ce code n'est pas valide.",
   expired: 'Ce code a expiré.',
-  config: 'L\'activation des licences n\'est pas encore configurée dans cette version.',
+  config: "L'activation des licences n'est pas encore configurée dans cette version.",
 };
 
 async function tryActivate(token) {
   const r = await activate(token);
   if (r.error) {
-    toast(ERRORS[r.error] || 'Activation impossible.', 4500);
+    toast(t(ERRORS[r.error] || 'Activation impossible.'), 4500);
     return false;
   }
   const p = r.payload;
-  toast(`Offre ${PLANS[p.plan]?.label || p.plan} activée ✔ ${p.expires ? `jusqu'au ${fmtDay(p.expires)}` : 'à vie'}`, 4500);
+  toast(t('Offre {plan} activée ✔ {until}', {
+    plan: planLabel(p.plan),
+    until: p.expires ? t("jusqu'au {date}", { date: fmtDay(p.expires) }) : t('à vie'),
+  }), 4500);
   await refreshOffer();
   return true;
 }
+
+// --- Région de facturation ----------------------------------------------------
+// Pays de la zone franc CFA (UEMOA + CEMAC), reconnus par leur fuseau horaire.
+const FCFA_ZONES = ['Dakar', 'Abidjan', 'Bamako', 'Ouagadougou', 'Niamey', 'Lome', 'Porto-Novo', 'Bissau',
+  'Douala', 'Libreville', 'Malabo', 'Bangui', 'Ndjamena', 'Brazzaville'].map((c) => `Africa/${c}`);
+const FCFA_COUNTRIES = ['SN', 'CI', 'ML', 'BF', 'NE', 'TG', 'BJ', 'GW', 'CM', 'GA', 'GQ', 'CF', 'TD', 'CG'];
+const NA_COUNTRIES = ['US', 'CA'];
+
+/** Devine la région à partir du fuseau horaire et de la langue du navigateur (sans réseau). */
+export function detectRegion() {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  const country = ((navigator.language || '').split('-')[1] || '').toUpperCase();
+  if (FCFA_ZONES.includes(tz)) return 'afrique-fcfa';
+  if (tz.startsWith('Africa/')) return FCFA_COUNTRIES.includes(country) ? 'afrique-fcfa' : 'afrique';
+  if (tz.startsWith('Europe/')) return 'europe';
+  if (/^(America\/(New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Toronto|Vancouver|Edmonton|Winnipeg|Halifax|St_Johns|Regina|Montreal|Detroit|Boise|Indiana|Kentucky|North_Dakota|Juneau|Sitka|Nome|Adak|Moncton|Glace_Bay|Whitehorse|Yellowknife)|Pacific\/Honolulu|US\/|Canada\/)/.test(tz)) return 'amerique-nord';
+  if (!tz && NA_COUNTRIES.includes(country)) return 'amerique-nord';
+  if (!tz && FCFA_COUNTRIES.includes(country)) return 'afrique-fcfa';
+  return 'monde';
+}
+
+export function currentRegion() {
+  try {
+    const r = localStorage.getItem('region');
+    if (r && REGIONS[r]) return r;
+  } catch { /* ignore */ }
+  return detectRegion();
+}
+
+function money(amount, currency) {
+  const digits = Number.isInteger(amount) ? 0 : 2;
+  try {
+    return new Intl.NumberFormat(locale(), { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount);
+  } catch {
+    return `${amount} ${currency}`;
+  }
+}
+
+/** Prix affichés d'une offre pour une région : { price, alt } (textes traduits). */
+export function planPrice(key, regionKey = currentRegion()) {
+  const r = REGIONS[regionKey];
+  if (key === 'gratuit') return { price: money(0, r.currency), alt: '' };
+  const [m, y] = r.prices[key];
+  return {
+    price: t('{price} / mois', { price: money(m, r.currency) }),
+    alt: t(PLANS[key].alt, { price: money(y, r.currency) }),
+  };
+}
+
+const featureText = (f) => (Array.isArray(f) ? t(f[0], f[1]) : t(f));
 
 // --- Badge et case « journal de preuve » -------------------------------------
 export async function refreshOffer() {
   const plan = await currentPlan();
   const badge = $('#plan-badge');
-  badge.textContent = plan === 'entreprise' ? 'ENTREPRISE' : 'PRO';
+  badge.textContent = t(plan === 'entreprise' ? 'ENTREPRISE' : 'PRO');
   badge.classList.toggle('hidden', plan === 'gratuit');
 
   const paid = plan !== 'gratuit';
@@ -48,18 +103,18 @@ export async function refreshOffer() {
 async function renderOfferBlock() {
   const lic = await getLicence();
   const plan = await currentPlan();
-  $('#offer-plan').textContent = `Offre ${PLANS[plan].label}`;
+  $('#offer-plan').textContent = t('Offre {plan}', { plan: planLabel(plan) });
   let detail = '';
   if (lic && !lic.expired) {
-    detail = `${lic.expires ? `Valable jusqu'au ${fmtDay(lic.expires)}` : 'Licence à vie'}${lic.name ? ` · ${esc(lic.name)}` : ''} · n° ${esc(lic.id)}`;
+    detail = `${lic.expires ? t("Valable jusqu'au {date}", { date: fmtDay(lic.expires) }) : t('Licence à vie')}${lic.name ? ` · ${esc(lic.name)}` : ''} · ${t('n° {id}', { id: esc(lic.id) })}`;
   } else if (lic && lic.expired) {
-    detail = `Votre licence a expiré le ${fmtDay(lic.expires)}. Renouvelez-la pour retrouver l'offre ${esc(PLANS[lic.plan]?.label || '')}.`;
+    detail = t("Votre licence a expiré le {date}. Renouvelez-la pour retrouver l'offre {plan}.", { date: fmtDay(lic.expires), plan: esc(planLabel(lic.plan)) });
   }
   $('#offer-detail').innerHTML = detail;
   const usage = $('#offer-usage');
   if (plan === 'gratuit') {
     const u = await freeUsage();
-    usage.textContent = `${u.used} / ${u.limit} documents signés ce mois-ci`;
+    usage.textContent = t('{used} / {limit} documents signés ce mois-ci', u);
     usage.classList.remove('hidden');
   } else {
     usage.classList.add('hidden');
@@ -72,20 +127,20 @@ async function renderOfferBlock() {
 
 $('#btn-licence-activate').onclick = async () => {
   const v = $('#licence-input').value.trim();
-  if (!v) return toast('Collez le code reçu du vendeur.');
+  if (!v) return toast(t('Collez le code reçu du vendeur.'));
   if (await tryActivate(v)) $('#licence-input').value = '';
 };
 $('#btn-licence-remove').onclick = async () => {
-  if (!confirm('Retirer la licence de cet appareil ? Vous repasserez à l\'offre gratuite.')) return;
+  if (!confirm(t("Retirer la licence de cet appareil ? Vous repasserez à l'offre gratuite."))) return;
   await deactivate();
   await refreshOffer();
   await renderOfferBlock();
-  toast('Licence retirée.');
+  toast(t('Licence retirée.'));
 };
 $('#btn-see-plans').onclick = () => openPlans();
 $('#profile-name').addEventListener('change', async (e) => {
   await meta.set('profile', { name: e.target.value.trim() });
-  toast('Nom enregistré ✔');
+  toast(t('Nom enregistré ✔'));
 });
 document.querySelector('.tab[data-view="settings"]').addEventListener('click', renderOfferBlock);
 
@@ -95,47 +150,74 @@ function waLink(text) {
   return `https://wa.me/${SALES_WHATSAPP}?text=${encodeURIComponent(text)}`;
 }
 
+let lastReason = null;
 export async function openPlans(reason) {
+  lastReason = reason;
   const plan = await currentPlan();
+  const regionKey = currentRegion();
+  const region = REGIONS[regionKey];
   const msg = reason === 'quota'
-    ? `<p class="plans-reason">Vous avez utilisé vos ${FREE_DOCS_PER_MONTH} documents gratuits de ce mois-ci. Passez à l'offre Pro pour signer sans limite.</p>`
+    ? `<p class="plans-reason">${t("Vous avez utilisé vos {n} documents gratuits de ce mois-ci. Passez à l'offre Pro pour signer sans limite.", { n: FREE_DOCS_PER_MONTH })}</p>`
     : '';
+  const buyLink = (key, period) => {
+    const url = region.checkout?.[key]?.[period];
+    if (url) return url;
+    if (!SALES_WHATSAPP) return '';
+    return waLink(t("Bonjour, je souhaite l'offre {plan} ({period}) de Signature Numérique. Région : {region}.", {
+      plan: planLabel(key), period: t(period === 'm' ? 'mensuelle' : 'annuelle'), region: t(region.label),
+    }));
+  };
+  const canBuy = (key) => key !== 'gratuit' && buyLink(key, 'm');
   const card = (key) => {
     const p = PLANS[key];
+    const { price, alt } = planPrice(key, regionKey);
     const isCurrent = plan === key;
-    const buy = key === 'gratuit' || !SALES_WHATSAPP ? '' : `
+    const buy = !canBuy(key) ? '' : `
       <div class="plan-buy">
-        <a class="btn primary small" target="_blank" rel="noopener" href="${waLink(`Bonjour, je souhaite l'offre ${p.label} mensuelle de Signature Numérique.`)}">Mensuel</a>
-        <a class="btn ghost small" target="_blank" rel="noopener" href="${waLink(`Bonjour, je souhaite l'offre ${p.label} annuelle de Signature Numérique.`)}">Annuel</a>
+        <a class="btn primary small" target="_blank" rel="noopener" href="${esc(buyLink(key, 'm'))}">${t('Mensuel')}</a>
+        <a class="btn ghost small" target="_blank" rel="noopener" href="${esc(buyLink(key, 'y'))}">${t('Annuel')}</a>
       </div>`;
     return `
       <div class="plan-card ${key === 'pro' ? 'highlight' : ''}">
-        <div class="plan-head"><strong>${p.label}</strong>${isCurrent ? '<span class="badge signed">Actuelle</span>' : ''}</div>
-        <div class="plan-price">${p.price}</div>
-        ${p.alt ? `<div class="plan-alt">${p.alt}</div>` : ''}
-        <ul>${p.features.map((f) => `<li>${f}</li>`).join('')}</ul>
+        <div class="plan-head"><strong>${planLabel(key)}</strong>${isCurrent ? `<span class="badge signed">${t('Actuelle')}</span>` : ''}</div>
+        <div class="plan-price">${price}</div>
+        ${alt ? `<div class="plan-alt">${alt}</div>` : ''}
+        <ul>${p.features.map((f) => `<li>${esc(featureText(f))}</li>`).join('')}</ul>
         ${buy}
       </div>`;
   };
+  const anyBuy = canBuy('pro') || canBuy('entreprise');
+  const payText = !anyBuy
+    ? t("Contactez votre revendeur pour payer et recevoir un code d'activation.")
+    : region.pay === 'mobile'
+      ? t("Paiement par Mobile Money (Wave, Orange Money, MTN…). Vous recevez ensuite un code d'activation par WhatsApp.")
+      : t("Paiement sécurisé par carte bancaire. Vous recevez ensuite votre code d'activation.");
+  const options = Object.entries(REGIONS)
+    .map(([k, r]) => `<option value="${k}" ${k === regionKey ? 'selected' : ''}>${esc(t(r.label))}</option>`).join('');
   $('#plans-body').innerHTML = `
-    <h2>Nos offres</h2>
+    <h2>${t('Nos offres')}</h2>
     ${msg}
+    <label class="region-select">${t('Région de facturation')}
+      <select id="region-select">${options}</select>
+    </label>
     <div class="plan-grid">${card('gratuit')}${card('pro')}${card('entreprise')}</div>
-    <p class="muted small-text">${SALES_WHATSAPP
-      ? 'Le paiement se fait par Wave ou Orange Money. Vous recevez ensuite un code d\'activation par WhatsApp.'
-      : 'Contactez votre revendeur pour payer par Wave ou Orange Money et recevoir un code d\'activation.'}
-      Vos documents restent sur votre appareil, quelle que soit l'offre.</p>
+    <p class="muted small-text">${payText}
+      ${t("Vos documents restent sur votre appareil, quelle que soit l'offre.")}</p>
     <div class="dialog-actions">
-      <button class="btn ghost" id="btn-have-code">J'ai un code d'activation</button>
-      <button class="btn primary" id="btn-plans-close">Fermer</button>
+      <button class="btn ghost" id="btn-have-code">${t("J'ai un code d'activation")}</button>
+      <button class="btn primary" id="btn-plans-close">${t('Fermer')}</button>
     </div>`;
+  $('#region-select').onchange = (e) => {
+    try { localStorage.setItem('region', e.target.value); } catch { /* ignore */ }
+    openPlans(lastReason);
+  };
   $('#btn-plans-close').onclick = () => plansDialog.close();
   $('#btn-have-code').onclick = () => {
     plansDialog.close();
     document.querySelector('.tab[data-view="settings"]').click();
     setTimeout(() => $('#licence-input').focus(), 150);
   };
-  plansDialog.showModal();
+  if (!plansDialog.open) plansDialog.showModal();
 }
 plansDialog.addEventListener('click', (e) => { if (e.target === plansDialog) plansDialog.close(); });
 
