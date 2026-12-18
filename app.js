@@ -1,5 +1,6 @@
 import * as pdfjsLib from './vendor/pdf.min.mjs';
-import { db, uid } from './db.js';
+import { db, docs, uid } from './db.js';
+import { initSecurity, requestPersist, refreshBackupBanner } from './security.js';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 const { PDFDocument, StandardFonts, rgb, degrees } = window.PDFLib;
@@ -102,6 +103,7 @@ function loadImage(src) {
 // Navigation
 // ---------------------------------------------------------------------------
 function showView(name) {
+  if (!name) return;
   $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === name));
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${name}`));
   if (name === 'signatures') renderSignatureList();
@@ -484,7 +486,8 @@ async function openPdfFile(file) {
     console.error(e);
     return toast('Impossible de lire ce PDF (fichier protégé ou endommagé ?).', 4000);
   }
-  await persistCurrent();
+  await persistCurrent({ original: true });
+  requestPersist();
 }
 
 async function loadIntoEditor(doc) {
@@ -756,13 +759,12 @@ function scheduleSave() {
   saveTimer = setTimeout(persistCurrent, 600);
 }
 
-async function persistCurrent() {
+/** files : { original, signed } pour enregistrer aussi les PDF (sinon seulement la fiche). */
+async function persistCurrent(files = {}) {
   clearTimeout(saveTimer);
   if (!current) return;
-  const { pages, ...rest } = current;
-  rest.updatedAt = Date.now();
-  current.updatedAt = rest.updatedAt;
-  await db.put('documents', rest);
+  current.updatedAt = Date.now();
+  await docs.save(current, files);
 }
 
 function addEvent(doc, type, label) {
@@ -832,7 +834,7 @@ async function finalizeCurrent() {
   current.status = 'signed';
   const n = current.items.filter((i) => i.kind === 'image').length;
   addEvent(current, 'sign', `Signé (${n} signature${n > 1 ? 's' : ''}, ${current.items.length - n} texte${current.items.length - n > 1 ? 's' : ''})`);
-  await persistCurrent();
+  await persistCurrent({ signed: true });
   return blob;
 }
 
@@ -880,19 +882,20 @@ $('#btn-share').onclick = async () => {
 async function renderHistory() {
   const list = $('#history-list');
   const q = $('#history-search').value.trim().toLowerCase();
-  let docs = (await db.all('documents')).sort((a, b) => b.updatedAt - a.updatedAt);
-  if (q) docs = docs.filter((d) => d.name.toLowerCase().includes(q));
+  refreshBackupBanner();
+  let items = (await docs.list()).sort((a, b) => b.updatedAt - a.updatedAt);
+  if (q) items = items.filter((d) => d.name.toLowerCase().includes(q));
   list.innerHTML = '';
-  if (!docs.length) {
+  if (!items.length) {
     list.innerHTML = `<div class="empty-state">${q ? 'Aucun résultat.' : 'Aucun document pour le moment.<br/>Les PDF que vous ouvrez et signez apparaîtront ici.'}</div>`;
     return;
   }
-  for (const d of docs) {
+  for (const d of items) {
     const row = document.createElement('div');
     row.className = 'doc-row';
     const signed = d.status === 'signed';
     row.innerHTML = `
-      <img class="doc-thumb" src="${d.thumb || ''}" alt="" />
+      ${d.thumb ? `<img class="doc-thumb" src="${d.thumb}" alt="" />` : '<div class="doc-thumb doc-thumb-empty">PDF</div>'}
       <div>
         <div class="doc-title">${escapeHtml(d.name)}</div>
         <div class="doc-sub">${d.pageCount || '?'} page(s) · ${fmtSize(d.size)} · modifié le ${fmtDate(d.updatedAt)}</div>
@@ -978,8 +981,8 @@ document.addEventListener('pointerdown', (e) => {
 });
 
 async function deleteDocFromHistory(d, wrap) {
-  const full = await db.get('documents', d.id);
-  await db.del('documents', d.id);
+  const full = await docs.load(d.id);
+  await docs.remove(d.id);
   if (current && current.id === d.id) closeEditor();
   openSwipe = null;
   wrap.style.height = `${wrap.offsetHeight}px`;
@@ -989,7 +992,7 @@ async function deleteDocFromHistory(d, wrap) {
   toast(`« ${d.name} » supprimé`, 5000, {
     label: 'Annuler',
     onClick: async () => {
-      if (full) await db.put('documents', full);
+      if (full) await docs.save(full, { original: true, signed: true });
       renderHistory();
       toast('Document restauré');
     },
@@ -999,7 +1002,7 @@ $('#history-search').addEventListener('input', renderHistory);
 
 const docDialog = $('#doc-dialog');
 async function openDocDetail(id) {
-  const d = await db.get('documents', id);
+  const d = await docs.load(id);
   if (!d) return;
   const body = $('#doc-dialog-body');
   const signed = d.status === 'signed' && d.signedBlob;
@@ -1055,7 +1058,7 @@ async function openDocDetail(id) {
   act('orig', () => downloadBlob(d.originalBlob, d.name));
   act('del', async () => {
     if (!confirm(`Supprimer « ${d.name} » de l'historique ?`)) return;
-    await db.del('documents', d.id);
+    await docs.remove(d.id);
     if (current && current.id === d.id) closeEditor();
     docDialog.close();
     renderHistory();
@@ -1066,7 +1069,7 @@ async function openDocDetail(id) {
 
 async function saveDoc(d) {
   d.updatedAt = Date.now();
-  await db.put('documents', d);
+  await docs.save(d);
   if (current && current.id === d.id) current.events = d.events;
   renderHistory();
 }
@@ -1080,7 +1083,26 @@ for (const dlg of [sigDialog, docDialog]) {
 // Démarrage
 // ---------------------------------------------------------------------------
 window.addEventListener('beforeunload', () => { if (current) persistCurrent(); });
-loadSignatures();
+
+initSecurity({
+  toast,
+  // données accessibles (au démarrage, ou après déverrouillage par le code PIN)
+  onUnlocked: () => {
+    loadSignatures();
+    if ($('#view-history').classList.contains('active')) renderHistory();
+  },
+  // avant verrouillage : enregistrer le document ouvert et fermer les fenêtres
+  beforeLock: async () => {
+    await persistCurrent();
+    $$('dialog[open]').forEach((dl) => dl.close());
+  },
+  // après restauration d'une sauvegarde ou effacement des données
+  reload: () => {
+    closeEditor();
+    loadSignatures();
+    renderHistory();
+  },
+});
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});

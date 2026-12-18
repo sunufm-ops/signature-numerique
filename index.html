@@ -23,12 +23,21 @@
       <button class="tab active" data-view="sign" role="tab">Signer</button>
       <button class="tab" data-view="signatures" role="tab">Mes signatures</button>
       <button class="tab" data-view="history" role="tab">Historique</button>
+      <button class="tab tab-icon" data-view="settings" role="tab" aria-label="Paramètres" title="Paramètres">⚙️</button>
+      <button class="tab tab-icon hidden" id="btn-lock" aria-label="Verrouiller" title="Verrouiller maintenant">🔒</button>
     </nav>
   </header>
 
   <main>
     <!-- ============ VUE SIGNER ============ -->
     <section id="view-sign" class="view active">
+      <div id="pin-banner" class="banner hidden">
+        <span>🔐 Protégez vos signatures et documents par un <strong>code PIN</strong> : ils seront chiffrés sur cet appareil.</span>
+        <span class="banner-btns">
+          <button class="btn primary small" id="btn-pin-banner-on">Activer</button>
+          <button class="btn ghost small" id="btn-pin-banner-later">Plus tard</button>
+        </span>
+      </div>
       <div id="drop-zone" class="drop-zone">
         <div class="drop-inner">
           <div class="drop-icon">📄</div>
@@ -85,11 +94,101 @@
           <h2>Historique des documents</h2>
           <input id="history-search" type="search" placeholder="Rechercher…" />
         </div>
+        <div id="backup-banner" class="banner warn hidden">
+          <span id="backup-banner-text"></span>
+          <span class="banner-btns"><button class="btn primary small" id="btn-backup-banner">Sauvegarder</button></span>
+        </div>
         <p class="muted" style="margin:10px 0 0">Astuce : glissez un document vers la gauche pour le supprimer.</p>
         <div id="history-list" class="history-list"></div>
       </div>
     </section>
+    <!-- ============ VUE PARAMÈTRES ============ -->
+    <section id="view-settings" class="view">
+      <div class="panel settings">
+        <h2>Paramètres</h2>
+        <p class="muted">Tout reste sur cet appareil : aucun document ni aucune signature n'est envoyé sur Internet.</p>
+
+        <div class="set-block">
+          <h3>🔐 Code PIN</h3>
+          <p id="pin-status" class="set-status"></p>
+          <div class="row-btns start">
+            <button class="btn primary" id="btn-pin-enable">Activer le code PIN</button>
+            <button class="btn ghost" id="btn-pin-change">Changer le code</button>
+            <button class="btn danger" id="btn-pin-disable">Désactiver</button>
+          </div>
+          <label class="set-row" id="autolock-row">Verrouillage automatique après
+            <select id="autolock-select">
+              <option value="1">1 minute</option>
+              <option value="5">5 minutes</option>
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+            </select>
+          </label>
+          <p class="muted small-text">Le code PIN chiffre vos signatures et documents sur l'appareil. Sans le code, personne ne peut les lire, <strong>vous non plus</strong> : faites des sauvegardes.</p>
+        </div>
+
+        <div class="set-block">
+          <h3>💾 Sauvegarde</h3>
+          <p id="backup-status" class="set-status"></p>
+          <div class="row-btns start">
+            <button class="btn primary" id="btn-backup-create">Créer une sauvegarde</button>
+            <label class="btn ghost">Restaurer une sauvegarde
+              <input type="file" id="backup-file" accept=".snbak,application/octet-stream" hidden />
+            </label>
+          </div>
+          <p class="muted small-text">La sauvegarde est un fichier chiffré par un mot de passe. Gardez-le où vous voulez (Google Drive, clé USB, e-mail à vous-même) : sans le mot de passe, il est illisible. Il sert aussi à passer vos documents sur un autre téléphone.</p>
+        </div>
+
+        <div class="set-block">
+          <h3>📦 Stockage</h3>
+          <p id="storage-status" class="set-status"></p>
+          <div class="row-btns start"><button class="btn ghost" id="btn-persist">Protéger contre l'effacement automatique</button></div>
+        </div>
+
+        <div class="set-block danger-zone">
+          <h3>⚠️ Zone sensible</h3>
+          <p class="muted small-text">Efface toutes les signatures et tous les documents de cet appareil. Action irréversible sans sauvegarde.</p>
+          <button class="btn danger" id="btn-wipe">Effacer toutes les données</button>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <!-- ============ ÉCRAN DE VERROUILLAGE / SAISIE DU CODE PIN ============ -->
+  <div id="lock" class="lock hidden" role="dialog" aria-modal="true" aria-labelledby="lock-title">
+    <div class="lock-box">
+      <img src="icons/icon-192.png" alt="" width="56" height="56" class="lock-logo" />
+      <h2 id="lock-title">Entrez votre code PIN</h2>
+      <p id="lock-sub" class="lock-sub"></p>
+      <div id="lock-dots" class="lock-dots"></div>
+      <p id="lock-msg" class="lock-msg" aria-live="assertive"></p>
+      <div class="keypad" id="keypad">
+        <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+        <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+        <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+        <button data-k="back" aria-label="Effacer">⌫</button><button data-k="0">0</button><button data-k="ok" class="ok" aria-label="Valider">✓</button>
+      </div>
+      <div class="lock-links">
+        <button class="link" id="lock-cancel">Annuler</button>
+        <button class="link" id="lock-forgot">Code oublié ?</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ MODALE MOT DE PASSE (SAUVEGARDE) ============ -->
+  <dialog id="pwd-dialog" class="dialog">
+    <form method="dialog" class="dialog-body" id="pwd-form">
+      <h2 id="pwd-title"></h2>
+      <p id="pwd-text" class="muted"></p>
+      <input type="password" id="pwd-1" autocomplete="new-password" placeholder="Mot de passe (8 caractères minimum)" />
+      <input type="password" id="pwd-2" autocomplete="new-password" placeholder="Confirmez le mot de passe" />
+      <p id="pwd-msg" class="lock-msg"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn ghost" id="pwd-cancel">Annuler</button>
+        <button type="submit" class="btn primary" id="pwd-ok">Valider</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- ============ MODALE CRÉATION SIGNATURE ============ -->
   <dialog id="sig-dialog" class="dialog">

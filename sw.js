@@ -1,7 +1,7 @@
 // Service worker : met l'application en cache pour qu'elle fonctionne hors connexion.
-const CACHE = 'signature-numerique-v3';
+const CACHE = 'signature-numerique-v4';
 const ASSETS = [
-  './', './index.html', './app.css', './app.js', './db.js', './manifest.webmanifest',
+  './', './index.html', './app.css', './app.js', './db.js', './crypto.js', './security.js', './manifest.webmanifest',
   './vendor/pdf.min.mjs', './vendor/pdf.worker.min.mjs', './vendor/pdf-lib.min.js',
   './icons/icon-192.png', './icons/icon-512.png',
 ];

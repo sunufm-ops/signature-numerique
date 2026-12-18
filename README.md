@@ -22,6 +22,21 @@ Application web (PWA, fonctionne hors connexion) pour **signer des documents PDF
 Toutes les données (signatures et documents) restent **sur votre appareil** (IndexedDB du navigateur) :
 rien n'est envoyé sur un serveur.
 
+## Sécurité et sauvegarde (⚙️ Paramètres)
+
+- **Code PIN (4 à 6 chiffres)** : chiffre les signatures, les fiches et les PDF stockés sur l'appareil
+  (AES-GCM 256 bits ; clé de données protégée par une clé dérivée du PIN avec PBKDF2-SHA-256, 310 000 itérations).
+  Écran de verrouillage au démarrage, bouton 🔒, verrouillage automatique après 1 à 30 minutes d'inactivité.
+  Après 5 codes faux, attente croissante (30 s, puis 1 min, 2 min… jusqu'à 15 min).
+- **Sauvegarde chiffrée** : fichier `.snbak` protégé par un mot de passe (8 caractères minimum), à garder
+  où l'on veut (Drive, clé USB, e-mail à soi-même). Sert aussi à passer ses documents sur un autre appareil.
+  Un bandeau rappelle de sauvegarder si la dernière sauvegarde date de plus de 7 jours.
+- **Stockage persistant** : l'application demande au navigateur de ne pas effacer ses données automatiquement.
+
+> ⚠️ Sans le code PIN, les données chiffrées sont **irrécupérables**. « Code oublié ? » permet seulement
+> de tout effacer, puis de restaurer une sauvegarde. Un PIN à 4 chiffres protège contre un accès
+> occasionnel au téléphone ; 6 chiffres sont recommandés.
+
 ## Lancer l'application
 
 Il suffit de servir le dossier avec n'importe quel serveur web statique, par exemple :
@@ -40,7 +55,9 @@ puis ouvrir http://localhost:8080. Pour l'utiliser sur un téléphone, publiez l
 | `index.html` | Interface (onglets Signer / Mes signatures / Historique) |
 | `app.css` | Styles, adaptés mobile |
 | `app.js` | Logique : création des signatures, éditeur PDF, export, partage, historique |
-| `db.js` | Stockage local (IndexedDB) |
+| `db.js` | Stockage local (IndexedDB), chiffrement transparent, sauvegarde / restauration |
+| `crypto.js` | Primitives de chiffrement (Web Crypto) |
+| `security.js` | Code PIN, écran de verrouillage, verrouillage automatique, écran Paramètres |
 | `sw.js`, `manifest.webmanifest` | PWA : installation et fonctionnement hors connexion |
 | `vendor/` | [PDF.js](https://mozilla.github.io/pdf.js/) 4.10 (affichage) et [pdf-lib](https://pdf-lib.js.org/) 1.17 (écriture du PDF) |
 
