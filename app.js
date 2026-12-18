@@ -1,5 +1,8 @@
 import * as pdfjsLib from './vendor/pdf.min.mjs';
-import { db, docs, uid } from './db.js';
+import { db, docs, meta, uid } from './db.js';
+import { canSign, recordSign, currentPlan, getLicence } from './licence.js';
+import { initOffer, openPlans, refreshOffer } from './offer.js';
+import { APP_VERSION } from './config.js';
 import { initSecurity, requestPersist, refreshBackupBanner } from './security.js';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
@@ -30,6 +33,8 @@ const fmtDate = (ts) => new Date(ts).toLocaleString('fr-FR', { dateStyle: 'mediu
 const fmtSize = (n) => (n < 1024 * 1024 ? `${Math.round(n / 1024)} Ko` : `${(n / 1024 / 1024).toFixed(1)} Mo`);
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const baseName = (name) => name.replace(/\.pdf$/i, '');
+// Les polices standard du PDF ne savent écrire que l'alphabet latin (WinAnsi) : on remplace le reste.
+const pdfSafe = (s) => String(s).replace(/[^\x20-\x7E\u00A0-\u00FF\u0152\u0153\u0160\u0161\u0178\u017D\u017E\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026\u20AC]/g, '?');
 
 async function sha256(blob) {
   const buf = await blob.arrayBuffer();
@@ -773,30 +778,128 @@ function addEvent(doc, type, label) {
 }
 
 // --- Export : génération du PDF signé --------------------------------------
-async function buildSignedPdf(doc) {
+/** Repère d'une page telle qu'affichée : dimensions et conversion vers le repère PDF (selon la rotation). */
+function pageFrame(page) {
+  const box = page.getCropBox();
+  const W = box.width, H = box.height;
+  const rot = ((page.getRotation().angle % 360) + 360) % 360;
+  const toPdf = (dx, dy) => {
+    let px, py;
+    switch (rot) {
+      case 90: px = dy; py = dx; break;
+      case 180: px = W - dx; py = dy; break;
+      case 270: px = W - dy; py = H - dx; break;
+      default: px = dx; py = H - dy;
+    }
+    return { x: px + box.x, y: py + box.y };
+  };
+  const swap = rot === 90 || rot === 270;
+  return { toPdf, rot, dw: swap ? H : W, dh: swap ? W : H };
+}
+
+/** Ajoute une page « Journal de preuve de signature » et joint le même contenu en JSON. */
+async function addProofPage(pdf, doc, opts, font, bold) {
+  const when = new Date(opts.signedAt);
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  const elements = doc.items.map((it) => ({
+    page: it.page + 1,
+    type: it.kind === 'image' ? 'signature' : 'texte',
+    contenu: it.kind === 'image' ? (it.label || 'Signature') : it.text,
+  }));
+  const journal = {
+    application: `Signature Numérique ${APP_VERSION}`,
+    document: doc.name,
+    pages: doc.pageCount,
+    empreinteOriginalSha256: opts.originalHash,
+    signeLe: when.toISOString(),
+    fuseauHoraire: tz,
+    signataire: opts.signer || null,
+    licence: opts.licenceId || null,
+    elements,
+    historique: (doc.events || []).map((e) => ({ date: new Date(e.at).toISOString(), evenement: e.label })),
+    appareil: navigator.userAgent,
+    nature: 'Signature électronique simple apposée sur l\'appareil du signataire, sans transmission du document à un tiers.',
+  };
+
+  const page = pdf.addPage([595.28, 841.89]);
+  const M = 50, Wt = 595.28 - 2 * M;
+  let y = 841.89 - 60;
+  const ink = rgb(0.11, 0.14, 0.19), grey = rgb(0.42, 0.46, 0.53), blue = rgb(0.12, 0.23, 0.37);
+  const wrap = (text, f, size) => {
+    const words = pdfSafe(text).split(/(\s+)/);
+    const lines = [];
+    let line = '';
+    for (const w of words) {
+      const next = line + w;
+      if (f.widthOfTextAtSize(next, size) > Wt && line.trim()) { lines.push(line.trimEnd()); line = w.trimStart(); } else line = next;
+      while (f.widthOfTextAtSize(line, size) > Wt) { // mot plus long que la ligne (ex. empreinte)
+        let cut = line.length;
+        while (cut > 1 && f.widthOfTextAtSize(line.slice(0, cut), size) > Wt) cut--;
+        lines.push(line.slice(0, cut));
+        line = line.slice(cut);
+      }
+    }
+    if (line.trim()) lines.push(line.trimEnd());
+    return lines;
+  };
+  const write = (text, { f = font, size = 10, color = ink, gap = 4 } = {}) => {
+    for (const l of wrap(text, f, size)) {
+      if (y < 60) { y = 841.89 - 60; pdf.addPage([595.28, 841.89]); }
+      pdf.getPages().at(-1).drawText(l, { x: M, y, size, font: f, color });
+      y -= size + gap;
+    }
+  };
+  const section = (title) => { y -= 8; write(title, { f: bold, size: 11.5, color: blue, gap: 6 }); };
+
+  page.drawRectangle({ x: 0, y: 841.89 - 8, width: 595.28, height: 8, color: blue });
+  write('Journal de preuve de signature', { f: bold, size: 18, gap: 8 });
+  write(`Établi par Signature Numérique ${APP_VERSION} le ${when.toLocaleString('fr-FR')} (${tz}).`, { size: 9.5, color: grey, gap: 10 });
+
+  section('Document');
+  write(`Nom : ${doc.name}`);
+  write(`Nombre de pages : ${doc.pageCount || '?'} (hors présente page)`);
+  write('Empreinte SHA-256 du document original :');
+  write(opts.originalHash, { size: 8.5, color: grey });
+
+  section('Signature');
+  write(`Date et heure : ${when.toLocaleString('fr-FR')} · ${when.toISOString()} (UTC)`);
+  write(`Signataire déclaré : ${opts.signer || 'non renseigné'}`);
+  if (opts.licenceId) write(`Licence : ${opts.licenceId}`);
+  write(`Appareil : ${navigator.userAgent}`, { size: 8.5, color: grey });
+
+  section(`Éléments apposés (${elements.length})`);
+  if (!elements.length) write('Aucun élément.');
+  for (const e of elements) write(`• Page ${e.page} : ${e.type} « ${e.contenu} »`);
+
+  section('Historique du document');
+  for (const e of (doc.events || []).slice(-12)) write(`• ${new Date(e.at).toLocaleString('fr-FR')} : ${e.label}`);
+
+  section('Nature de la signature');
+  write('Signature électronique simple, apposée sur l\'appareil du signataire. Le document n\'a été transmis à aucun serveur. '
+    + 'L\'empreinte SHA-256 du fichier signé final est conservée dans l\'historique de l\'application du signataire ; '
+    + 'toute modification ultérieure du fichier change cette empreinte. Le détail de ce journal est joint au PDF (journal-de-preuve.json).', { size: 9.5, color: grey });
+
+  await pdf.attach(new TextEncoder().encode(JSON.stringify(journal, null, 2)), 'journal-de-preuve.json', {
+    mimeType: 'application/json',
+    description: 'Journal de preuve de signature',
+    creationDate: when,
+    modificationDate: when,
+  });
+}
+
+async function buildSignedPdf(doc, opts = {}) {
   const pdf = await PDFDocument.load(await doc.originalBlob.arrayBuffer(), { ignoreEncryption: true });
   const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const signedPages = new Set();
   const imgCache = new Map();
   const pages = pdf.getPages();
 
   for (const it of doc.items) {
     const page = pages[it.page];
     if (!page) continue;
-    const box = page.getCropBox();
-    const W = box.width, H = box.height;
-    const rot = ((page.getRotation().angle % 360) + 360) % 360;
-
-    // Conversion repère affiché (haut-gauche) -> repère PDF (bas-gauche), selon la rotation de la page
-    const toPdf = (dx, dy) => {
-      let px, py;
-      switch (rot) {
-        case 90: px = dy; py = dx; break;
-        case 180: px = W - dx; py = dy; break;
-        case 270: px = W - dy; py = H - dx; break;
-        default: px = dx; py = H - dy;
-      }
-      return { x: px + box.x, y: py + box.y };
-    };
+    signedPages.add(it.page);
+    const { toPdf, rot } = pageFrame(page);
 
     if (it.kind === 'image') {
       let img = imgCache.get(it.src);
@@ -810,13 +913,30 @@ async function buildSignedPdf(doc) {
       // ligne de base du texte, centrée verticalement dans la boîte
       const baseline = it.y + it.h / 2 + it.size * 0.35;
       const anchor = toPdf(it.x + 2 * (it.size / 12), baseline);
-      page.drawText(it.text, { x: anchor.x, y: anchor.y, size: it.size, font, color: rgb(0.07, 0.07, 0.07), rotate: degrees(rot) });
+      page.drawText(pdfSafe(it.text), { x: anchor.x, y: anchor.y, size: it.size, font, color: rgb(0.07, 0.07, 0.07), rotate: degrees(rot) });
     }
   }
 
+  // Offre gratuite : mention discrète en bas des pages signées
+  if (opts.plan === 'gratuit') {
+    const label = 'Signé avec Signature Numérique';
+    const size = 7;
+    const tw = font.widthOfTextAtSize(label, size);
+    for (const idx of signedPages) {
+      const page = pages[idx];
+      const { toPdf, rot, dw, dh } = pageFrame(page);
+      const a = toPdf(dw - tw - 12, dh - 10);
+      page.drawText(label, { x: a.x, y: a.y, size, font, color: rgb(0.55, 0.55, 0.55), rotate: degrees(rot) });
+    }
+  }
+
+  // Offres payantes : page « journal de preuve » + même contenu en pièce jointe JSON
+  if (opts.proof) await addProofPage(pdf, doc, opts, font, bold);
+
   const now = new Date();
   pdf.setModificationDate(now);
-  pdf.setProducer('Signature Numérique');
+  pdf.setProducer(`Signature Numérique ${APP_VERSION}`);
+  if (opts.signer) pdf.setAuthor(pdfSafe(opts.signer));
   pdf.setSubject(`Document signé le ${now.toLocaleString('fr-FR')}`);
   const bytes = await pdf.save();
   return new Blob([bytes], { type: 'application/pdf' });
@@ -824,13 +944,29 @@ async function buildSignedPdf(doc) {
 
 async function finalizeCurrent() {
   if (!current) return null;
+  if (!(await canSign(current.id))) {
+    openPlans('quota');
+    return null;
+  }
   if (!current.items.length) {
     if (!confirm('Aucune signature n\'a été placée. Exporter quand même ?')) return null;
   }
-  const blob = await buildSignedPdf(current);
+  const plan = await currentPlan();
+  const lic = await getLicence();
+  const profile = (await meta.get('profile')) || {};
+  const signedAt = Date.now();
+  const blob = await buildSignedPdf(current, {
+    plan,
+    proof: plan !== 'gratuit' && $('#proof-toggle').checked,
+    signer: profile.name || lic?.name || '',
+    licenceId: lic && !lic.expired ? lic.id : null,
+    originalHash: await sha256(current.originalBlob),
+    signedAt,
+  });
+  await recordSign(current.id);
   current.signedBlob = blob;
   current.signedHash = await sha256(blob);
-  current.signedAt = Date.now();
+  current.signedAt = signedAt;
   current.status = 'signed';
   const n = current.items.filter((i) => i.kind === 'image').length;
   addEvent(current, 'sign', `Signé (${n} signature${n > 1 ? 's' : ''}, ${current.items.length - n} texte${current.items.length - n > 1 ? 's' : ''})`);
@@ -1089,6 +1225,7 @@ initSecurity({
   // données accessibles (au démarrage, ou après déverrouillage par le code PIN)
   onUnlocked: () => {
     loadSignatures();
+    initOffer(toast);
     if ($('#view-history').classList.contains('active')) renderHistory();
   },
   // avant verrouillage : enregistrer le document ouvert et fermer les fenêtres

@@ -18,6 +18,7 @@
     <div class="brand">
       <img src="icons/icon-192.png" alt="" width="28" height="28" />
       <span>Signature Numérique</span>
+      <span id="plan-badge" class="plan-badge hidden">PRO</span>
     </div>
     <nav class="tabs" role="tablist">
       <button class="tab active" data-view="sign" role="tab">Signer</button>
@@ -62,6 +63,9 @@
           </div>
           <p class="hint">Touchez une signature puis touchez la page à l'endroit voulu. Faites glisser pour déplacer, tirez le coin pour redimensionner.</p>
           <h3>Terminer</h3>
+          <label class="check proof-row" id="proof-row" title="Ajoute au PDF une page récapitulative : empreinte du document, date et heure, éléments signés">
+            <input type="checkbox" id="proof-toggle" /> Joindre le journal de preuve <span class="pro-tag">PRO</span>
+          </label>
           <div class="finish">
             <button class="btn primary" id="btn-export">⬇️ Exporter<span class="long">&nbsp;le PDF signé</span></button>
             <button class="btn secondary" id="btn-share">📤 Partager</button>
@@ -107,6 +111,28 @@
       <div class="panel settings">
         <h2>Paramètres</h2>
         <p class="muted">Tout reste sur cet appareil : aucun document ni aucune signature n'est envoyé sur Internet.</p>
+
+        <div class="set-block offer-block">
+          <h3>⭐ Mon offre</h3>
+          <p id="offer-plan" class="set-status ok"></p>
+          <p id="offer-detail" class="muted small-text"></p>
+          <p id="offer-usage" class="muted small-text hidden"></p>
+          <div class="row-btns start">
+            <button class="btn secondary" id="btn-see-plans">Voir les offres</button>
+            <button class="btn ghost small" id="btn-licence-remove">Retirer la licence</button>
+          </div>
+          <div id="licence-form" class="licence-form">
+            <input type="text" id="licence-input" placeholder="Collez ici votre code d'activation (SN1-…)" autocomplete="off" autocapitalize="off" spellcheck="false" />
+            <button class="btn primary" id="btn-licence-activate">Activer</button>
+          </div>
+        </div>
+
+        <div class="set-block">
+          <h3>👤 Signataire</h3>
+          <label class="set-row">Votre nom (affiché dans le journal de preuve)
+            <input type="text" id="profile-name" maxlength="60" placeholder="Ex. : Awa Diop" />
+          </label>
+        </div>
 
         <div class="set-block">
           <h3>🔐 Code PIN</h3>
@@ -174,6 +200,11 @@
       </div>
     </div>
   </div>
+
+  <!-- ============ MODALE OFFRES ============ -->
+  <dialog id="plans-dialog" class="dialog dialog-wide">
+    <div class="dialog-body" id="plans-body"></div>
+  </dialog>
 
   <!-- ============ MODALE MOT DE PASSE (SAUVEGARDE) ============ -->
   <dialog id="pwd-dialog" class="dialog">

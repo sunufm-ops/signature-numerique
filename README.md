@@ -37,6 +37,32 @@ rien n'est envoyé sur un serveur.
 > de tout effacer, puis de restaurer une sauvegarde. Un PIN à 4 chiffres protège contre un accès
 > occasionnel au téléphone ; 6 chiffres sont recommandés.
 
+## Offres et licences (vente sans serveur)
+
+| Offre | Contenu |
+|---|---|
+| Gratuit | 3 documents signés par mois, mention discrète « Signé avec Signature Numérique » en bas des pages signées |
+| Pro | Documents illimités, sans mention, **journal de preuve** ajouté au PDF |
+| Entreprise | Comme Pro, pour 5 utilisateurs (logo et cachet : phase 3) |
+
+Les prix et le numéro WhatsApp du vendeur se règlent dans `config.js`.
+
+**Journal de preuve (Pro)** : une page est ajoutée à la fin du PDF signé. Elle indique l'empreinte SHA-256 de l'original,
+la date et l'heure, le signataire, les éléments apposés et l'historique. Le même contenu est joint au PDF
+(`journal-de-preuve.json`).
+
+**Codes d'activation** : un code `SN1-…` est signé (ECDSA P-256) avec la clé privée du vendeur. L'application le
+vérifie hors connexion avec la clé publique de `config.js`. Un code modifié est refusé, et reculer la date du téléphone
+ne prolonge pas une licence.
+
+### Mise en route pour le vendeur
+
+1. Ouvrir `admin.html` (page non liée depuis l'application), cliquer sur **Générer mes clés**, puis **Sauvegarder mes clés**.
+   Ce fichier est secret : gardez-le hors du dépôt.
+2. Copier la **clé publique** dans `config.js` (`LICENCE_PUBLIC_KEY`), ainsi que votre numéro WhatsApp (`SALES_WHATSAPP`).
+3. Pour chaque vente (paiement reçu par Wave ou Orange Money), créer un code dans `admin.html`, puis l'envoyer par WhatsApp.
+   Le client ouvre le lien et l'offre s'active toute seule, ou il colle le code dans **Paramètres → Mon offre**.
+
 ## Lancer l'application
 
 Il suffit de servir le dossier avec n'importe quel serveur web statique, par exemple :
@@ -58,6 +84,10 @@ puis ouvrir http://localhost:8080. Pour l'utiliser sur un téléphone, publiez l
 | `db.js` | Stockage local (IndexedDB), chiffrement transparent, sauvegarde / restauration |
 | `crypto.js` | Primitives de chiffrement (Web Crypto) |
 | `security.js` | Code PIN, écran de verrouillage, verrouillage automatique, écran Paramètres |
+| `config.js` | Prix, clé publique de licence, numéro WhatsApp du vendeur |
+| `licence.js` | Vérification des codes, quota gratuit, horloge protégée |
+| `offer.js` | Écran des offres, bloc « Mon offre », activation par lien |
+| `admin.html`, `admin.js` | Espace vendeur : clés et création des codes d'activation |
 | `sw.js`, `manifest.webmanifest` | PWA : installation et fonctionnement hors connexion |
 | `vendor/` | [PDF.js](https://mozilla.github.io/pdf.js/) 4.10 (affichage) et [pdf-lib](https://pdf-lib.js.org/) 1.17 (écriture du PDF) |
 
