@@ -279,33 +279,111 @@ function renderFontChoices() {
 }
 $('#type-input').addEventListener('input', renderFontChoices);
 
-async function processImportedImage() {
-  const file = $('#img-input').files[0];
-  if (!file) return;
-  const url = URL.createObjectURL(file);
-  const img = await loadImage(url);
-  URL.revokeObjectURL(url);
-  const scale = Math.min(1, 1000 / img.width);
+let importedImage = null;
+
+/**
+ * Supprime le fond d'une photo de signature, même quand le papier est gris,
+ * mal éclairé ou avec des ombres : on estime la luminosité du papier localement
+ * (par zones) puis on ne garde que ce qui est nettement plus foncé que le papier.
+ */
+function removeBackground(ctx, w, h, strength, ink) {
+  const id = ctx.getImageData(0, 0, w, h);
+  const d = id.data;
+  const n = w * h;
+  const L = new Float32Array(n);
+  for (let i = 0, p = 0; p < n; i += 4, p++) L[p] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+
+  // 1. Luminosité du papier par zone (percentile 90 : ignore l'encre et le bruit)
+  const cell = Math.max(16, Math.round(Math.max(w, h) / 30));
+  const gw = Math.ceil(w / cell), gh = Math.ceil(h / cell);
+  let grid = new Float32Array(gw * gh);
+  const hist = new Uint32Array(256);
+  for (let gy = 0; gy < gh; gy++) {
+    for (let gx = 0; gx < gw; gx++) {
+      hist.fill(0);
+      let cnt = 0;
+      for (let y = gy * cell; y < Math.min(h, (gy + 1) * cell); y++) {
+        for (let x = gx * cell; x < Math.min(w, (gx + 1) * cell); x++) { hist[L[y * w + x] | 0]++; cnt++; }
+      }
+      let acc = 0, v = 255;
+      for (let k = 0; k < 256; k++) { acc += hist[k]; if (acc >= cnt * 0.9) { v = k; break; } }
+      grid[gy * gw + gx] = v;
+    }
+  }
+  // Zones entièrement couvertes d'encre : on prend le maximum des voisines
+  const g2 = new Float32Array(gw * gh);
+  for (let gy = 0; gy < gh; gy++) {
+    for (let gx = 0; gx < gw; gx++) {
+      let m = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const yy = gy + dy, xx = gx + dx;
+        if (yy >= 0 && yy < gh && xx >= 0 && xx < gw) m = Math.max(m, grid[yy * gw + xx]);
+      }
+      g2[gy * gw + gx] = m;
+    }
+  }
+  grid = g2;
+
+  // 2. Seuil réglable : plus "strength" est grand, plus on efface
+  const t0 = 0.06 + strength * 0.30; // écart minimal avec le papier pour être de l'encre
+  const t1 = t0 + 0.18;              // écart à partir duquel l'encre est totalement opaque
+  const inkRGB = ink === 'original' ? null : [1, 3, 5].map((o) => parseInt(ink.slice(o, o + 2), 16));
+
+  for (let y = 0; y < h; y++) {
+    // interpolation bilinéaire de la luminosité du papier
+    const fy = Math.min(gh - 1, Math.max(0, (y + 0.5) / cell - 0.5));
+    const y0 = Math.floor(fy), y1 = Math.min(gh - 1, y0 + 1), wy = fy - y0;
+    for (let x = 0; x < w; x++) {
+      const fx = Math.min(gw - 1, Math.max(0, (x + 0.5) / cell - 0.5));
+      const x0 = Math.floor(fx), x1 = Math.min(gw - 1, x0 + 1), wx = fx - x0;
+      const bg = (grid[y0 * gw + x0] * (1 - wx) + grid[y0 * gw + x1] * wx) * (1 - wy)
+               + (grid[y1 * gw + x0] * (1 - wx) + grid[y1 * gw + x1] * wx) * wy;
+      const p = y * w + x, i = p * 4;
+      const dark = (Math.max(bg, 1) - L[p]) / Math.max(bg, 1);
+      let a = (dark - t0) / (t1 - t0);
+      a = a <= 0 ? 0 : a >= 1 ? 1 : a;
+      if (a < 0.12) a = 0;
+      d[i + 3] = Math.round(a * 255);
+      if (inkRGB) { d[i] = inkRGB[0]; d[i + 1] = inkRGB[1]; d[i + 2] = inkRGB[2]; }
+    }
+  }
+  ctx.putImageData(id, 0, 0);
+}
+
+function processImportedImage() {
+  if (!importedImage) return;
+  const img = importedImage;
+  const scale = Math.min(1, 1200 / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
   c.width = Math.round(img.width * scale);
   c.height = Math.round(img.height * scale);
-  const ctx = c.getContext('2d');
+  const ctx = c.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(img, 0, 0, c.width, c.height);
-  if ($('#img-remove-bg').checked) {
-    const id = ctx.getImageData(0, 0, c.width, c.height);
-    const d = id.data;
-    for (let i = 0; i < d.length; i += 4) {
-      const lum = (d[i] + d[i + 1] + d[i + 2]) / 3;
-      if (lum > 225) d[i + 3] = 0;
-      else if (lum > 180) d[i + 3] = Math.round(d[i + 3] * (225 - lum) / 45);
-    }
-    ctx.putImageData(id, 0, 0);
-  }
+  const on = $('#img-remove-bg').checked;
+  $('#bg-opts').classList.toggle('hidden', !on);
+  if (on) removeBackground(ctx, c.width, c.height, $('#img-threshold').value / 100, $('#img-ink').value);
   importedCanvas = c;
   $('#img-preview').src = c.toDataURL('image/png');
 }
-$('#img-input').addEventListener('change', processImportedImage);
+
+$('#img-input').addEventListener('change', async () => {
+  const file = $('#img-input').files[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  try {
+    importedImage = await loadImage(url);
+  } catch {
+    importedImage = null;
+    return toast('Format d\'image non pris en charge. Utilisez une photo JPG ou PNG.', 4000);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+  processImportedImage();
+});
 $('#img-remove-bg').addEventListener('change', processImportedImage);
+$('#img-ink').addEventListener('change', processImportedImage);
+let thrTimer;
+$('#img-threshold').addEventListener('input', () => { clearTimeout(thrTimer); thrTimer = setTimeout(processImportedImage, 80); });
 
 function openSigDialog(onSave) {
   sigDialogOnSave = onSave || null;
@@ -314,6 +392,7 @@ function openSigDialog(onSave) {
   $('#img-input').value = '';
   $('#img-preview').removeAttribute('src');
   importedCanvas = null;
+  importedImage = null;
   sigDialog.showModal();
   setSigMode('draw');
 }

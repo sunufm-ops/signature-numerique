@@ -119,10 +119,22 @@
 
       <div class="mode mode-image hidden">
         <label class="btn ghost">
-          Importer une image (PNG/JPG)
-          <input id="img-input" type="file" accept="image/png,image/jpeg" hidden />
+          📷 Photo ou image de votre signature
+          <input id="img-input" type="file" accept="image/*" hidden />
         </label>
-        <label class="check"><input type="checkbox" id="img-remove-bg" checked /> Rendre le fond blanc transparent</label>
+        <label class="check"><input type="checkbox" id="img-remove-bg" checked /> Supprimer le fond (papier)</label>
+        <div class="bg-opts" id="bg-opts">
+          <label class="slider">Nettoyage du fond
+            <input type="range" id="img-threshold" min="0" max="100" value="45" />
+          </label>
+          <label class="slider">Couleur de l'encre
+            <select id="img-ink">
+              <option value="#111111">Noir</option>
+              <option value="#1a3fb0">Bleu</option>
+              <option value="original">Couleur d'origine</option>
+            </select>
+          </label>
+        </div>
         <div class="img-preview-wrap"><img id="img-preview" alt="" /></div>
       </div>
 
